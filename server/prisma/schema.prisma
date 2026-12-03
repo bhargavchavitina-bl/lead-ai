@@ -1,0 +1,628 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum ResearchStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum QualificationStatus {
+  PENDING
+  QUALIFIED
+  UNQUALIFIED
+}
+
+enum LeadStatus {
+  NEW
+  RESEARCHING
+  QUALIFIED
+  UNQUALIFIED
+  CONTACTED
+  INTERESTED
+  MEETING
+  CLOSED
+  SUPPRESSED
+}
+
+enum CampaignStatus {
+  DRAFT
+  READY
+  ACTIVE
+  PAUSED
+  COMPLETED
+}
+
+enum OutreachStatus {
+  DRAFT
+  PENDING_APPROVAL
+  SCHEDULED
+  SENT
+  FAILED
+}
+
+enum FollowUpStatus {
+  DUE_TODAY
+  UPCOMING
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
+enum ReplyClassification {
+  INTERESTED
+  MEETING_REQUEST
+  PRICING_INQUIRY
+  INFORMATION_REQUEST
+  NOT_INTERESTED
+  UNSUBSCRIBE
+  OUT_OF_OFFICE
+  UNCLEAR
+}
+
+enum ConversationStatus {
+  OPEN
+  ARCHIVED
+}
+
+enum SenderType {
+  AGENT
+  LEAD
+  USER
+}
+
+enum ActivityStatus {
+  SUCCESS
+  INFO
+  WARNING
+  ERROR
+}
+
+enum AgentStatus {
+  IDLE
+  RUNNING
+  PAUSED
+  STOPPED
+}
+
+enum ResearchJobStatus {
+  PENDING
+  COLLECTING_INFO
+  ANALYZING
+  COMPLETED
+  FAILED
+}
+
+enum ResearchSourceType {
+  OFFICIAL_WEBSITE
+  WEB_SEARCH
+  USER_SUPPLIED
+}
+
+enum ConfidenceLevel {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum IcpFitClassification {
+  HIGH_FIT
+  MODERATE_FIT
+  LOW_FIT
+  POOR_FIT
+}
+
+enum DiscoveryJobStatus {
+  PENDING
+  SEARCHING
+  QUALIFYING
+  COMPLETED
+  FAILED
+}
+
+enum DiscoveryProspectStatus {
+  DISCOVERED
+  SAVED
+  DISMISSED
+}
+
+enum LeadPriority {
+  HIGH_PRIORITY
+  MEDIUM_PRIORITY
+  LOW_PRIORITY
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         String   @default("USER")
+  workspaceName String  @default("Autonomous Lead Studio")
+  timezone     String   @default("America/Chicago")
+  dateFormat   String   @default("YYYY-MM-DD")
+  settingsJson Json?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  companies           Company[]
+  leads               Lead[]
+  campaigns           Campaign[]
+  outreachEmails      OutreachEmail[]
+  followUps           FollowUp[]
+  conversations       Conversation[]
+  activityLogs        ActivityLog[]
+  agentConfig         AgentConfiguration?
+  icpProfiles         IcpProfile[]
+  researchReports     ResearchReport[]
+  researchSources     ResearchSource[]
+  discoveryJobs       DiscoveryJob[]
+  discoveredProspects DiscoveredProspect[]
+  leadQualifications  LeadQualification[]
+
+  @@map("users")
+}
+
+model Company {
+  id                      String         @id @default(cuid())
+  userId                  String
+  name                    String
+  website                 String?
+  normalizedDomain        String?
+  industry                String?
+  location                String?
+  country                 String?
+  companySize             String?
+  description             String?
+  businessModel           String?
+  technologies            String[]       @default([])
+  painPoints              String[]       @default([])
+  automationOpportunities String?
+  researchStatus          ResearchStatus @default(PENDING)
+  sources                 Json?
+  lastResearchedAt        DateTime?
+  createdAt               DateTime       @default(now())
+  updatedAt               DateTime       @updatedAt
+
+  user                User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  leads               Lead[]
+  researchReports     ResearchReport[]
+  discoveredProspects DiscoveredProspect[]
+  leadQualifications  LeadQualification[]
+
+  @@index([userId])
+  @@index([userId, industry])
+  @@index([userId, name])
+  @@index([userId, normalizedDomain])
+  @@map("companies")
+}
+
+model Lead {
+  id                       String              @id @default(cuid())
+  userId                   String
+  companyId                String?
+  campaignId               String?
+  firstName                String
+  lastName                 String
+  email                    String?
+  phone                    String?
+  jobTitle                 String?
+  linkedinUrl              String?
+  leadScore                Int                 @default(50)
+  qualificationStatus      QualificationStatus @default(PENDING)
+  leadStatus               LeadStatus          @default(NEW)
+  source                   String?
+  notes                    String?
+  qualificationExplanation String?
+  priorityLevel            LeadPriority        @default(LOW_PRIORITY)
+  lastQualifiedAt          DateTime?
+  lastActivityAt           DateTime            @default(now())
+  createdAt                DateTime            @default(now())
+  updatedAt                DateTime            @updatedAt
+
+  user                User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company             Company?             @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  campaign            Campaign?            @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  outreachEmails      OutreachEmail[]
+  followUps           FollowUp[]
+  conversations       Conversation[]
+  researchReports     ResearchReport[]
+  discoveredProspects DiscoveredProspect[]
+  leadQualifications  LeadQualification[]
+
+  @@index([userId])
+  @@index([userId, leadStatus])
+  @@index([userId, qualificationStatus])
+  @@index([userId, priorityLevel])
+  @@index([companyId])
+  @@index([campaignId])
+  @@map("leads")
+}
+
+model Campaign {
+  id                String         @id @default(cuid())
+  userId            String
+  name              String
+  description       String?
+  targetIndustry    String?
+  targetCountry     String?
+  companySize       String?
+  minimumLeadScore  Int            @default(70)
+  dailyEmailLimit   Int            @default(25)
+  goal              String?
+  emailTone         String         @default("Consultative")
+  followUpCount     Int            @default(3)
+  followUpDelayDays Int            @default(3)
+  status            CampaignStatus @default(DRAFT)
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  leads          Lead[]
+  outreachEmails OutreachEmail[]
+  followUps      FollowUp[]
+  conversations  Conversation[]
+
+  @@index([userId])
+  @@index([userId, status])
+  @@map("campaigns")
+}
+
+model OutreachEmail {
+  id             String         @id @default(cuid())
+  userId         String
+  campaignId     String?
+  leadId         String
+  subject        String
+  body           String
+  recipientEmail String
+  status         OutreachStatus @default(DRAFT)
+  scheduledAt    DateTime?
+  sentAt         DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  campaign Campaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  lead     Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([userId, status])
+  @@index([leadId])
+  @@index([campaignId])
+  @@map("outreach_emails")
+}
+
+model FollowUp {
+  id             String         @id @default(cuid())
+  userId         String
+  leadId         String
+  campaignId     String?
+  sequenceNumber Int            @default(1)
+  scheduledAt    DateTime
+  status         FollowUpStatus @default(SCHEDULED)
+  subject        String?
+  message        String
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lead     Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  campaign Campaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([userId, status])
+  @@index([leadId])
+  @@index([campaignId])
+  @@map("follow_ups")
+}
+
+model Conversation {
+  id             String              @id @default(cuid())
+  userId         String
+  leadId         String
+  campaignId     String?
+  subject        String
+  classification ReplyClassification @default(UNCLEAR)
+  status         ConversationStatus  @default(OPEN)
+  unread         Boolean             @default(true)
+  suggestedReply String?
+  lastMessageAt  DateTime            @default(now())
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  user     User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lead     Lead                  @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  campaign Campaign?             @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  messages ConversationMessage[]
+
+  @@index([userId])
+  @@index([userId, status])
+  @@index([leadId])
+  @@map("conversations")
+}
+
+model ConversationMessage {
+  id             String     @id @default(cuid())
+  conversationId String
+  senderType     SenderType
+  senderName     String?
+  subject        String?
+  body           String
+  sentAt         DateTime   @default(now())
+  createdAt      DateTime   @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+  @@map("conversation_messages")
+}
+
+model ActivityLog {
+  id          String         @id @default(cuid())
+  userId      String
+  action      String
+  description String
+  entityType  String?
+  entityId    String?
+  status      ActivityStatus @default(INFO)
+  agentName   String?
+  metadata    Json?
+  createdAt   DateTime       @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("activity_logs")
+}
+
+model AgentConfiguration {
+  id                      String      @id @default(cuid())
+  userId                  String      @unique
+  agentName               String      @default("Atlas B2B Scout v1")
+  status                  AgentStatus @default(PAUSED)
+  goal                    String
+  targetIndustry          String
+  targetCountry           String
+  companySize             String
+  targetCustomerProfile   String
+  servicesOffered         String
+  targetLeadCount         Int         @default(25)
+  researchAutonomy        String      @default("Autonomous (Manual Trigger)")
+  qualificationAutonomy   String      @default("Autonomous (Manual Trigger)")
+  emailGenerationAutonomy String      @default("Autonomous (Manual Trigger)")
+  emailSendingApproval    String      @default("Require Human Approval")
+  followUpAutonomy        String      @default("Require Human Approval")
+  replyHandlingAutonomy   String      @default("Classify & Draft Only")
+  dailyLeadLimit          Int         @default(30)
+  dailyEmailLimit         Int         @default(25)
+  maximumFollowUps        Int         @default(3)
+  minimumLeadScore        Int         @default(75)
+  workingHours            Json
+  createdAt               DateTime    @default(now())
+  updatedAt               DateTime    @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("agent_configurations")
+}
+
+model IcpProfile {
+  id                   String   @id @default(cuid())
+  userId               String
+  name                 String   @default("Default B2B Automation ICP")
+  isDefault            Boolean  @default(true)
+  targetIndustries     String[] @default([])
+  targetCompanySizes   String[] @default([])
+  targetGeographies    String[] @default([])
+  businessModels       String[] @default([])
+  businessRequirements String   @default("")
+  customerPainPoints   String[] @default([])
+  servicesOffered      String
+  criteriaWeights      Json
+  qualificationWeights Json?
+  disqualifiers        String[] @default([])
+  minHighFitScore      Int      @default(80)
+  minModerateFitScore  Int      @default(60)
+  minLowFitScore       Int      @default(40)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  user            User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  researchReports ResearchReport[]
+  discoveryJobs   DiscoveryJob[]
+  qualifications  LeadQualification[]
+
+  @@index([userId, isDefault])
+  @@map("icp_profiles")
+}
+
+model ResearchReport {
+  id                      String                @id @default(cuid())
+  userId                  String
+  companyId               String
+  leadId                  String?
+  icpProfileId            String?
+  status                  ResearchJobStatus     @default(PENDING)
+  stageMessage            String?
+  errorMessage            String?
+  providerUsed            String?
+  searchProviderStatus    String?
+  modelUsed               String?
+  companyOverview         Json?
+  verifiedFacts           Json?
+  inferencesSummary       Json?
+  unknownInformation      String[]              @default([])
+  painPointHypotheses     Json?
+  automationOpportunities Json?
+  decisionMakerRoles      String[]              @default([])
+  icpEvaluation           Json?
+  leadScoreBreakdown      Json?
+  overallIcpScore         Int?
+  icpClassification       IcpFitClassification?
+  overallLeadScore        Int?
+  confidenceLevel         ConfidenceLevel?
+  confidenceScore         Int?
+  positiveSignals         String[]              @default([])
+  negativeSignals         String[]              @default([])
+  recommendedOutreachAngle String?
+  suggestedNextAction     String?
+  startedAt               DateTime?
+  completedAt             DateTime?
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company    Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  lead       Lead?            @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  icpProfile IcpProfile?      @relation(fields: [icpProfileId], references: [id], onDelete: SetNull)
+  sources    ResearchSource[]
+
+  @@index([userId, createdAt])
+  @@index([companyId, createdAt])
+  @@index([leadId, createdAt])
+  @@index([userId, companyId, status])
+  @@map("research_reports")
+}
+
+model ResearchSource {
+  id          String             @id @default(cuid())
+  reportId    String
+  userId      String
+  title       String
+  url         String
+  domain      String?
+  snippet     String?
+  sourceType  ResearchSourceType @default(OFFICIAL_WEBSITE)
+  publishedAt DateTime?
+  fetchedAt   DateTime           @default(now())
+
+  report ResearchReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  user   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([reportId])
+  @@index([userId])
+  @@map("research_sources")
+}
+
+model DiscoveryJob {
+  id                   String             @id @default(cuid())
+  userId               String
+  icpProfileId         String?
+  industry             String
+  location             String?
+  companySize          String?
+  keywords             String?
+  targetUrls           String[]           @default([])
+  maxResults           Int                @default(5)
+  status               DiscoveryJobStatus @default(PENDING)
+  progressPct          Int                @default(0)
+  stageMessage         String?
+  errorMessage         String?
+  providerUsed         String?
+  searchProviderStatus String?
+  modelUsed            String?
+  totalCandidatesFound Int                @default(0)
+  totalQualified       Int                @default(0)
+  startedAt            DateTime?
+  completedAt          DateTime?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  user       User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  icpProfile IcpProfile?          @relation(fields: [icpProfileId], references: [id], onDelete: SetNull)
+  prospects  DiscoveredProspect[]
+
+  @@index([userId, createdAt])
+  @@index([userId, status])
+  @@map("discovery_jobs")
+}
+
+model DiscoveredProspect {
+  id                      String                  @id @default(cuid())
+  jobId                   String
+  userId                  String
+  companyName             String
+  website                 String?
+  normalizedDomain        String?
+  industry                String?
+  location                String?
+  country                 String?
+  companySize             String?
+  verifiedSummary         String?
+  verifiedFacts           Json?
+  unknownInformation      String[]                @default([])
+  sources                 Json?
+  contactName             String?
+  contactRole             String?
+  contactEmail            String?
+  linkedinUrl             String?
+  qualificationScore      Int                     @default(0)
+  qualificationStatus     QualificationStatus     @default(PENDING)
+  icpClassification       IcpFitClassification?
+  industryRelevanceScore  Int                     @default(0)
+  industryRelevanceReason String?
+  companyFitScore         Int                     @default(0)
+  companyFitReason        String?
+  potentialBusinessNeeds  Json?
+  qualificationReason     String?
+  confidenceLevel         ConfidenceLevel         @default(LOW)
+  confidenceScore         Int                     @default(0)
+  recommendedNextAction   String?
+  status                  DiscoveryProspectStatus @default(DISCOVERED)
+  savedCompanyId          String?
+  savedLeadId             String?
+  savedAt                 DateTime?
+  createdAt               DateTime                @default(now())
+  updatedAt               DateTime                @updatedAt
+
+  job          DiscoveryJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  savedCompany Company?     @relation(fields: [savedCompanyId], references: [id], onDelete: SetNull)
+  savedLead    Lead?        @relation(fields: [savedLeadId], references: [id], onDelete: SetNull)
+
+  @@index([jobId, qualificationScore])
+  @@index([userId, normalizedDomain])
+  @@index([userId, status])
+  @@map("discovered_prospects")
+}
+
+model LeadQualification {
+  id                  String              @id @default(cuid())
+  userId              String
+  leadId              String
+  companyId           String?
+  icpProfileId        String?
+  overallScore        Int
+  priorityLevel       LeadPriority
+  qualificationStatus QualificationStatus
+  isIcpMatch          Boolean             @default(false)
+  scoringBreakdown    Json
+  scoreExplanation    String
+  aiExplanation       String
+  opportunities       Json
+  verifiedFacts       Json
+  assumptions         String[]            @default([])
+  missingInformation  String[]            @default([])
+  confidenceLevel     ConfidenceLevel     @default(LOW)
+  confidenceScore     Int                 @default(0)
+  modelUsed           String?
+  createdAt           DateTime            @default(now())
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lead       Lead        @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  company    Company?    @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  icpProfile IcpProfile? @relation(fields: [icpProfileId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([leadId, createdAt])
+  @@index([userId, priorityLevel])
+  @@map("lead_qualifications")
+}

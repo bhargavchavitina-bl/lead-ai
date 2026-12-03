@@ -1,0 +1,453 @@
+import { useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  Bell,
+  Bot,
+  Cpu,
+  Mail,
+  RefreshCw,
+  Save,
+  Server,
+  ShieldAlert,
+  Sliders,
+} from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Badge } from '../components/ui/Badge.jsx';
+import { Button } from '../components/ui/Button.jsx';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/Card.jsx';
+import { Input, Textarea } from '../components/ui/Input.jsx';
+import { PageHeader } from '../components/ui/PageHeader.jsx';
+import { Select } from '../components/ui/Select.jsx';
+import { useAppState } from '../context/AppStateContext.jsx';
+import { useHealthCheck } from '../hooks/useHealthCheck.js';
+
+const SECTIONS = [
+  { key: 'general', label: 'General', icon: Sliders },
+  { key: 'agent', label: 'Agent', icon: Cpu },
+  { key: 'email', label: 'Email (Gmail)', icon: Mail },
+  { key: 'ai', label: 'AI (Gemini)', icon: Bot },
+  { key: 'limits', label: 'Limits & Permissions', icon: ShieldAlert },
+  { key: 'notifications', label: 'Notifications', icon: Bell },
+];
+
+function ToggleRow({ label, description, checked, onChange }) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-slate-800 bg-[#0b1120] p-3.5">
+      <div>
+        <p className="text-xs font-medium text-slate-200">{label}</p>
+        {description && <p className="mt-0.5 text-[11px] text-slate-400">{description}</p>}
+      </div>
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="h-4 w-4 rounded border-slate-700 bg-[#080d1a] accent-cyan-500"
+      />
+    </label>
+  );
+}
+
+export function SettingsPage() {
+  const { settings, updateSettingsSection, refreshAll } = useAppState();
+  const health = useHealthCheck();
+  const geminiConfigured = Boolean(health.data?.geminiConfigured);
+  const backendModel = health.data?.geminiModel || 'gemini-3.5-flash-lite';
+  const searchProvider = health.data?.searchProvider || 'none';
+  const [activeSection, setActiveSection] = useState('general');
+  const [formState, setFormState] = useState(settings);
+
+  useEffect(() => {
+    setFormState(settings);
+  }, [settings]);
+
+  const updateField = (section, field, value) => {
+    setFormState((prev) => ({
+      ...prev,
+      [section]: {
+        ...prev[section],
+        [field]: value,
+      },
+    }));
+  };
+
+  const handleSave = (section) => {
+    updateSettingsSection(section, formState[section]);
+  };
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Settings"
+        description="Manage workspace preferences, autonomy boundaries, safety limits, and integration readiness in PostgreSQL."
+        demoLabel="Persisted to PostgreSQL"
+        actions={
+          <>
+            <Link to="/system">
+              <Button variant="outline">
+                <Server className="h-3.5 w-3.5 text-cyan-400" />
+                Backend Health Check
+              </Button>
+            </Link>
+            <Button variant="ghost" onClick={() => refreshAll()}>
+              <RefreshCw className="h-3.5 w-3.5" />
+              Sync Workspace
+            </Button>
+          </>
+        }
+      />
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Section Tabs */}
+        <div className="space-y-1 lg:col-span-3">
+          <div className="rounded-lg border border-slate-800/90 bg-[#0f1629] p-2 space-y-1">
+            {SECTIONS.map((sec) => {
+              const Icon = sec.icon;
+              const active = activeSection === sec.key;
+              return (
+                <button
+                  key={sec.key}
+                  type="button"
+                  onClick={() => setActiveSection(sec.key)}
+                  className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors ${
+                    active
+                      ? 'border border-cyan-500/30 bg-blue-600/20 text-cyan-300'
+                      : 'border border-transparent text-slate-400 hover:bg-slate-800/50 hover:text-slate-100'
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  {sec.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Section Content */}
+        <div className="lg:col-span-9">
+          {activeSection === 'general' && (
+            <Card>
+              <CardHeader>
+                <div>
+                  <CardTitle>General Settings</CardTitle>
+                  <CardDescription>Workspace identity, operator profile, and formatting defaults</CardDescription>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <Input
+                    label="Workspace Name"
+                    value={formState.general.workspaceName}
+                    onChange={(e) => updateField('general', 'workspaceName', e.target.value)}
+                  />
+                  <Input
+                    label="User Profile Name"
+                    value={formState.general.userName}
+                    onChange={(e) => updateField('general', 'userName', e.target.value)}
+                  />
+                  <Input
+                    label="User Email (Demo)"
+                    value={formState.general.userEmail}
+                    onChange={(e) => updateField('general', 'userEmail', e.target.value)}
+                  />
+                  <Input
+                    label="Role"
+                    value={formState.general.userRole}
+                    onChange={(e) => updateField('general', 'userRole', e.target.value)}
+                  />
+                  <Select
+                    label="Timezone"
+                    value={formState.general.timezone}
+                    onChange={(e) => updateField('general', 'timezone', e.target.value)}
+                    options={['America/Chicago', 'America/New_York', 'Europe/London', 'Asia/Kolkata', 'UTC']}
+                  />
+                  <Select
+                    label="Date Format"
+                    value={formState.general.dateFormat}
+                    onChange={(e) => updateField('general', 'dateFormat', e.target.value)}
+                    options={['YYYY-MM-DD', 'MM/DD/YYYY', 'DD/MM/YYYY']}
+                  />
+                </div>
+                <div className="flex justify-end">
+                  <Button variant="primary" onClick={() => handleSave('general')}>
+                    <Save className="h-3.5 w-3.5" />
+                    Save General Settings
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {activeSection === 'agent' && (
+            <Card>
+              <CardHeader>
+                <div>
+                  <CardTitle>Agent Default Settings</CardTitle>
+                  <CardDescription>Default bounded autonomy mode and human escalation triggers</CardDescription>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <Select
+                  label="Default Autonomy Policy"
+                  value={formState.agent.defaultAutonomyMode}
+                  onChange={(e) => updateField('agent', 'defaultAutonomyMode', e.target.value)}
+                  options={[
+                    'Bounded (Human Approval on Send)',
+                    'Draft Only (Supervised)',
+                    'Full Bounded Autonomy (Phase 8)',
+                  ]}
+                />
+                <Input
+                  label="Max Concurrent Simulated Tasks"
+                  type="number"
+                  min={1}
+                  max={10}
+                  value={formState.agent.maxConcurrentTasks}
+                  onChange={(e) => updateField('agent', 'maxConcurrentTasks', Number(e.target.value))}
+                />
+                <ToggleRow
+                  label="Require Human Approval Before Sending"
+                  description="Hold AI-generated outreach drafts in Pending Approval before dispatch"
+                  checked={formState.agent.requireApprovalBeforeSend}
+                  onChange={(v) => updateField('agent', 'requireApprovalBeforeSend', v)}
+                />
+                <ToggleRow
+                  label="Pause on Unclear Reply Classification"
+                  description="Automatically pause follow-ups when an inbound reply needs human review"
+                  checked={formState.agent.pauseOnUnknownReply}
+                  onChange={(v) => updateField('agent', 'pauseOnUnknownReply', v)}
+                />
+                <div className="flex justify-end">
+                  <Button variant="primary" onClick={() => handleSave('agent')}>
+                    <Save className="h-3.5 w-3.5" />
+                    Save Agent Settings
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {activeSection === 'email' && (
+            <Card>
+              <CardHeader>
+                <div>
+                  <CardTitle>Email &amp; Gmail Settings</CardTitle>
+                  <CardDescription>Sender identity and outreach signature preferences</CardDescription>
+                </div>
+                <Badge tone="warning">Gmail Not Connected Yet</Badge>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-200">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+                  <div>
+                    <p className="font-semibold">Gmail Integration Not Connected</p>
+                    <p className="mt-0.5 text-amber-200/80">
+                      OAuth connection and live sending are scheduled for Phase 6. Preferences below customize local demo drafts only.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <Input
+                    label="Sender Display Name"
+                    value={formState.email.senderName}
+                    onChange={(e) => updateField('email', 'senderName', e.target.value)}
+                  />
+                  <Input
+                    label="Sender Email (Demo Placeholder)"
+                    value={formState.email.senderAddress}
+                    onChange={(e) => updateField('email', 'senderAddress', e.target.value)}
+                  />
+                  <Input
+                    label="Reply-To Address (Demo)"
+                    value={formState.email.replyToAddress}
+                    onChange={(e) => updateField('email', 'replyToAddress', e.target.value)}
+                  />
+                </div>
+                <Textarea
+                  label="Email Signature"
+                  rows={3}
+                  value={formState.email.signature}
+                  onChange={(e) => updateField('email', 'signature', e.target.value)}
+                />
+                <ToggleRow
+                  label="Simulate Open/Click Telemetry"
+                  description="Include simulated open metrics in Phase 2 analytics views"
+                  checked={formState.email.trackOpensDemo}
+                  onChange={(v) => updateField('email', 'trackOpensDemo', v)}
+                />
+                <div className="flex justify-end">
+                  <Button variant="primary" onClick={() => handleSave('email')}>
+                    <Save className="h-3.5 w-3.5" />
+                    Save Email Settings
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {activeSection === 'ai' && (
+            <Card>
+              <CardHeader>
+                <div>
+                  <CardTitle>AI &amp; Gemini Settings</CardTitle>
+                  <CardDescription>Server-side Gemini research and search integration status</CardDescription>
+                </div>
+                <Badge tone={geminiConfigured ? 'success' : 'danger'}>
+                  {geminiConfigured ? `Active (${backendModel})` : 'Not Configured Yet'}
+                </Badge>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div
+                  className={`flex items-start gap-2.5 rounded-lg border p-3.5 text-xs ${
+                    geminiConfigured
+                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
+                      : 'border-rose-500/30 bg-rose-500/10 text-rose-200'
+                  }`}
+                >
+                  <AlertTriangle
+                    className={`mt-0.5 h-4 w-4 shrink-0 ${
+                      geminiConfigured ? 'text-emerald-400' : 'text-rose-400'
+                    }`}
+                  />
+                  <div>
+                    <p className="font-semibold">
+                      {geminiConfigured
+                        ? `Gemini Backend Connected (${backendModel})`
+                        : 'Gemini Integration Not Configured'}
+                    </p>
+                    <p className="mt-0.5 opacity-90">
+                      Google Gemini API keys remain strictly inside backend <code>server/.env</code>. Active search provider: <code>{searchProvider}</code>.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <Select
+                    label="Target Model Preference"
+                    value={formState.ai.preferredModel}
+                    onChange={(e) => updateField('ai', 'preferredModel', e.target.value)}
+                    options={[
+                      'gemini-3.5-flash-lite',
+                      'gemini-3.5-flash',
+                      'gemini-3.8-flash',
+                    ]}
+                  />
+                  <Input
+                    label="Reasoning Temperature"
+                    value={formState.ai.temperature}
+                    onChange={(e) => updateField('ai', 'temperature', e.target.value)}
+                  />
+                  <Input
+                    label="Max Output Tokens"
+                    value={formState.ai.maxOutputTokens}
+                    onChange={(e) => updateField('ai', 'maxOutputTokens', e.target.value)}
+                  />
+                </div>
+                <div className="flex justify-end">
+                  <Button variant="primary" onClick={() => handleSave('ai')}>
+                    <Save className="h-3.5 w-3.5" />
+                    Save AI Preferences
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {activeSection === 'limits' && (
+            <Card>
+              <CardHeader>
+                <div>
+                  <CardTitle>Limits &amp; Permissions</CardTitle>
+                  <CardDescription>Safety quotas governing autonomous lead discovery and outreach</CardDescription>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <Input
+                    label="Daily Email Limit"
+                    type="number"
+                    value={formState.limits.dailyEmailLimit}
+                    onChange={(e) => updateField('limits', 'dailyEmailLimit', Number(e.target.value))}
+                  />
+                  <Input
+                    label="Daily Lead Discovery Limit"
+                    type="number"
+                    value={formState.limits.dailyLeadLimit}
+                    onChange={(e) => updateField('limits', 'dailyLeadLimit', Number(e.target.value))}
+                  />
+                  <Input
+                    label="Max Follow-ups Per Lead"
+                    type="number"
+                    value={formState.limits.maxFollowUpsPerLead}
+                    onChange={(e) => updateField('limits', 'maxFollowUpsPerLead', Number(e.target.value))}
+                  />
+                  <Input
+                    label="Max Agent Actions / Hour"
+                    type="number"
+                    value={formState.limits.maxAgentActionsPerHour}
+                    onChange={(e) => updateField('limits', 'maxAgentActionsPerHour', Number(e.target.value))}
+                  />
+                </div>
+                <ToggleRow
+                  label="Require Approval Above Daily Threshold"
+                  description="Require operator confirmation if outreach volume exceeds 80% of daily ceiling"
+                  checked={formState.limits.requireApprovalOverThreshold}
+                  onChange={(v) => updateField('limits', 'requireApprovalOverThreshold', v)}
+                />
+                <div className="flex justify-end">
+                  <Button variant="primary" onClick={() => handleSave('limits')}>
+                    <Save className="h-3.5 w-3.5" />
+                    Save Limits &amp; Permissions
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {activeSection === 'notifications' && (
+            <Card>
+              <CardHeader>
+                <div>
+                  <CardTitle>Notification Preferences</CardTitle>
+                  <CardDescription>Choose which simulated agent and prospect events trigger alerts</CardDescription>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <ToggleRow
+                  label="Interested Lead Alerts"
+                  description="Notify immediately when a reply is classified Interested or Meeting Request"
+                  checked={formState.notifications.interestedLead}
+                  onChange={(v) => updateField('notifications', 'interestedLead', v)}
+                />
+                <ToggleRow
+                  label="All Reply Notifications"
+                  description="Notify whenever any simulated inbound reply arrives in Inbox"
+                  checked={formState.notifications.replyReceived}
+                  onChange={(v) => updateField('notifications', 'replyReceived', v)}
+                />
+                <ToggleRow
+                  label="Error & Safety Escalations"
+                  description="Alert when simulated tasks fail or hit permission boundaries"
+                  checked={formState.notifications.errorAlert}
+                  onChange={(v) => updateField('notifications', 'errorAlert', v)}
+                />
+                <ToggleRow
+                  label="Agent Completion Summaries"
+                  description="Notify when an agent campaign loop finishes or pauses"
+                  checked={formState.notifications.agentCompleted}
+                  onChange={(v) => updateField('notifications', 'agentCompleted', v)}
+                />
+                <div className="flex justify-end pt-2">
+                  <Button variant="primary" onClick={() => handleSave('notifications')}>
+                    <Save className="h-3.5 w-3.5" />
+                    Save Notification Rules
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

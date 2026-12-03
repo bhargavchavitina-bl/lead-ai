@@ -20,7 +20,7 @@ A production-oriented autonomous B2B AI lead generation and outreach platform bu
 - Prisma ORM + Supabase PostgreSQL (`@prisma/client`, `prisma`)
 - Custom Authentication (`bcrypt` password hashing + `jsonwebtoken` stored in HttpOnly cookies)
 - Validation & Security (`zod`, `cookie-parser`, `express-rate-limit`, `cors`, `dotenv`)
-- AI Research Engine (`@google/genai`, SSRF-guarded official website collector, pluggable search providers)
+- AI Research & Lead Discovery Engine (`@google/genai`, SSRF-guarded official website collector, pluggable search providers, ICP scoring & duplicate detection)
 
 ### Planned in Upcoming Phases
 - **Background Infrastructure (Later Phases):** Redis + BullMQ
@@ -35,7 +35,7 @@ lead zap/
 │   │   ├── components/         # UI primitives, layout, auth, and domain/research modules
 │   │   ├── context/            # AuthContext & DB-backed AppStateContext
 │   │   ├── hooks/              # Custom hooks (useHealthCheck)
-│   │   ├── pages/              # Auth & Workspace pages (Dashboard, Leads, Research, Campaigns, Settings, SystemHealth, etc.)
+│   │   ├── pages/              # Auth & Workspace pages (Dashboard, Discovery, Leads, Research, Campaigns, Settings, SystemHealth, etc.)
 │   │   ├── services/           # apiClient, authService, healthService, workspaceService
 │   │   ├── utils/              # Enum mappers, constants, formatting utilities
 │   │   ├── App.jsx
@@ -77,7 +77,7 @@ lead zap/
 - **npm** >= 10 (verified on `11.13.0`)
 - **Git**
 
-> PostgreSQL, Redis, and a Google Gemini API key are **not required** for Phase 1.
+> Supabase PostgreSQL (`DATABASE_URL`, `DIRECT_URL`), `JWT_SECRET`, and Google Gemini (`GEMINI_API_KEY`) are required in `server/.env` for Phases 3–5. External web search keys (`TAVILY_API_KEY`, `SERPER_API_KEY`, `BRAVE_SEARCH_API_KEY`) remain optional.
 
 ## Installation
 
