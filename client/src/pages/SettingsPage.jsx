@@ -3,15 +3,18 @@ import {
   AlertTriangle,
   Bell,
   Bot,
+  CheckCircle2,
   Cpu,
+  Link2,
   Mail,
   RefreshCw,
   Save,
   Server,
   ShieldAlert,
   Sliders,
+  Unlink,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Badge } from '../components/ui/Badge.jsx';
 import { Button } from '../components/ui/Button.jsx';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/Card.jsx';
@@ -48,17 +51,51 @@ function ToggleRow({ label, description, checked, onChange }) {
 }
 
 export function SettingsPage() {
-  const { settings, updateSettingsSection, refreshAll } = useAppState();
+  const {
+    settings,
+    gmailStatus,
+    startGmailConnect,
+    disconnectGmail,
+    refreshGmailStatus,
+    updateSettingsSection,
+    refreshAll,
+    notify,
+  } = useAppState();
+  const [searchParams, setSearchParams] = useSearchParams();
   const health = useHealthCheck();
   const geminiConfigured = Boolean(health.data?.geminiConfigured);
   const backendModel = health.data?.geminiModel || 'gemini-3.5-flash-lite';
   const searchProvider = health.data?.searchProvider || 'none';
-  const [activeSection, setActiveSection] = useState('general');
+  const [activeSection, setActiveSection] = useState(
+    searchParams.get('section') || 'general'
+  );
   const [formState, setFormState] = useState(settings);
+  const [gmailBusy, setGmailBusy] = useState(false);
 
   useEffect(() => {
     setFormState(settings);
   }, [settings]);
+
+  useEffect(() => {
+    const sectionParam = searchParams.get('section');
+    const gmailParam = searchParams.get('gmail');
+    const reasonParam = searchParams.get('reason');
+    if (sectionParam) {
+      setActiveSection(sectionParam);
+    }
+    if (gmailParam === 'connected') {
+      refreshGmailStatus();
+      notify('Gmail Connected', 'Google OAuth 2.0 tokens encrypted and stored.', 'success');
+      setSearchParams({ section: 'email' });
+    } else if (gmailParam === 'error') {
+      notify(
+        'Gmail Connection Failed',
+        reasonParam || 'OAuth authorization could not be completed.',
+        'warning'
+      );
+      setSearchParams({ section: 'email' });
+    }
+  }, [searchParams, refreshGmailStatus, notify, setSearchParams]);
 
   const updateField = (section, field, value) => {
     setFormState((prev) => ({
@@ -230,21 +267,104 @@ export function SettingsPage() {
             <Card>
               <CardHeader>
                 <div>
-                  <CardTitle>Email &amp; Gmail Settings</CardTitle>
-                  <CardDescription>Sender identity and outreach signature preferences</CardDescription>
+                  <CardTitle>Email &amp; Gmail OAuth 2.0 Integration</CardTitle>
+                  <CardDescription>
+                    Securely connect Gmail via OAuth 2.0 for explicit-approval outreach dispatch and reply sync
+                  </CardDescription>
                 </div>
-                <Badge tone="warning">Gmail Not Connected Yet</Badge>
+                <Badge
+                  tone={
+                    gmailStatus.connected
+                      ? 'success'
+                      : gmailStatus.status === 'EXPIRED' || gmailStatus.status === 'ERROR'
+                        ? 'danger'
+                        : 'warning'
+                  }
+                >
+                  {gmailStatus.connected
+                    ? `Connected (${gmailStatus.email})`
+                    : gmailStatus.status === 'EXPIRED'
+                      ? 'Authorization Expired'
+                      : 'Not Connected'}
+                </Badge>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-200">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-                  <div>
-                    <p className="font-semibold">Gmail Integration Not Connected</p>
-                    <p className="mt-0.5 text-amber-200/80">
-                      OAuth connection and live sending are scheduled for Phase 6. Preferences below customize local demo drafts only.
-                    </p>
+                {gmailStatus.connected ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs text-emerald-200">
+                    <div className="flex items-start gap-2.5">
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                      <div>
+                        <p className="font-semibold">
+                          Gmail Connected: {gmailStatus.email}
+                        </p>
+                        <p className="mt-0.5 text-emerald-200/80">
+                          OAuth access &amp; refresh tokens are encrypted at rest (AES-256-GCM) on the backend and never exposed to client code.
+                        </p>
+                      </div>
+                    </div>
+                    <Button
+                      variant="danger"
+                      size="xs"
+                      disabled={gmailBusy}
+                      onClick={async () => {
+                        setGmailBusy(true);
+                        try {
+                          await disconnectGmail();
+                        } finally {
+                          setGmailBusy(false);
+                        }
+                      }}
+                    >
+                      <Unlink className="h-3.5 w-3.5" />
+                      Disconnect Gmail
+                    </Button>
                   </div>
-                </div>
+                ) : (
+                  <div className="space-y-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-200">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-start gap-2.5">
+                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+                        <div>
+                          <p className="font-semibold">
+                            {gmailStatus.configured
+                              ? 'Ready to Connect Gmail OAuth 2.0'
+                              : 'Google Cloud OAuth Credentials Not Configured'}
+                          </p>
+                          <p className="mt-0.5 text-amber-200/80">
+                            {gmailStatus.configured
+                              ? 'Authorize your Gmail account with gmail.send and gmail.readonly scopes.'
+                              : 'Set GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REDIRECT_URI, and TOKEN_ENCRYPTION_KEY in server/.env to enable live Gmail OAuth.'}
+                          </p>
+                        </div>
+                      </div>
+                      <Button
+                        variant="primary"
+                        size="xs"
+                        disabled={gmailBusy || !gmailStatus.configured}
+                        onClick={async () => {
+                          setGmailBusy(true);
+                          try {
+                            await startGmailConnect();
+                          } catch (err) {
+                            notify('Gmail OAuth Unavailable', err.message, 'warning');
+                            setGmailBusy(false);
+                          }
+                        }}
+                      >
+                        <Link2 className="h-3.5 w-3.5" />
+                        Connect Gmail
+                      </Button>
+                    </div>
+                    {gmailStatus.redirectUri && (
+                      <p className="text-[11px] text-amber-200/75">
+                        Authorized Redirect URI: <code>{gmailStatus.redirectUri}</code>
+                      </p>
+                    )}
+                    {gmailStatus.lastError && (
+                      <p className="text-[11px] text-rose-300">Last error: {gmailStatus.lastError}</p>
+                    )}
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <Input
@@ -253,12 +373,12 @@ export function SettingsPage() {
                     onChange={(e) => updateField('email', 'senderName', e.target.value)}
                   />
                   <Input
-                    label="Sender Email (Demo Placeholder)"
-                    value={formState.email.senderAddress}
+                    label="Connected / Sender Email"
+                    value={gmailStatus.email || formState.email.senderAddress}
                     onChange={(e) => updateField('email', 'senderAddress', e.target.value)}
                   />
                   <Input
-                    label="Reply-To Address (Demo)"
+                    label="Reply-To Address"
                     value={formState.email.replyToAddress}
                     onChange={(e) => updateField('email', 'replyToAddress', e.target.value)}
                   />
@@ -268,12 +388,6 @@ export function SettingsPage() {
                   rows={3}
                   value={formState.email.signature}
                   onChange={(e) => updateField('email', 'signature', e.target.value)}
-                />
-                <ToggleRow
-                  label="Simulate Open/Click Telemetry"
-                  description="Include simulated open metrics in Phase 2 analytics views"
-                  checked={formState.email.trackOpensDemo}
-                  onChange={(v) => updateField('email', 'trackOpensDemo', v)}
                 />
                 <div className="flex justify-end">
                   <Button variant="primary" onClick={() => handleSave('email')}>

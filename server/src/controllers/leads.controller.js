@@ -7,6 +7,7 @@ import {
   deleteLead,
   getLeadById,
   listLeads,
+  optOutLeadById,
   updateLead,
 } from '../services/leads.service.js';
 
@@ -42,5 +43,10 @@ export async function postQualifyLead(req, res) {
 
 export async function getLeadQualifications(req, res) {
   const result = await listLeadQualifications(req.user.id, req.params.id);
+  res.status(200).json({ success: true, data: result });
+}
+
+export async function postOptOutLead(req, res) {
+  const result = await optOutLeadById(req.user.id, req.params.id, req.validated.body.reason);
   res.status(200).json({ success: true, data: result });
 }

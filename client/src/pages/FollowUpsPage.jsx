@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Plus, Search } from 'lucide-react';
+import { Loader2, Play, Plus, Search, Send, Sparkles } from 'lucide-react';
 import { FollowUpDetails } from '../components/followups/FollowUpDetails.jsx';
 import { FollowUpTable } from '../components/followups/FollowUpTable.jsx';
 import { ScheduleEditor } from '../components/followups/ScheduleEditor.jsx';
@@ -12,12 +12,30 @@ import { useAppState } from '../context/AppStateContext.jsx';
 import { FOLLOW_UP_STATUSES } from '../utils/constants.js';
 
 export function FollowUpsPage() {
-  const { followUps, leads, campaigns, createFollowUp, updateFollowUp, deleteFollowUp } = useAppState();
+  const {
+    followUps,
+    leads,
+    campaigns,
+    gmailStatus,
+    orchestrationStatus,
+    createFollowUp,
+    scheduleUnrepliedFollowUps,
+    orchestrateFollowUps,
+    processDueApprovedFollowUps,
+    approveFollowUp,
+    sendFollowUp,
+    updateFollowUp,
+    deleteFollowUp,
+    notify,
+  } = useAppState();
 
   const [tab, setTab] = useState('All');
   const [search, setSearch] = useState('');
   const [detailId, setDetailId] = useState(null);
   const [editId, setEditId] = useState(null);
+  const [scanning, setScanning] = useState(false);
+  const [orchestrating, setOrchestrating] = useState(false);
+  const [dispatchingDue, setDispatchingDue] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [createForm, setCreateForm] = useState({
     leadId: '',
@@ -28,6 +46,11 @@ export function FollowUpsPage() {
     message: '',
   });
   const [createError, setCreateError] = useState('');
+
+  const eligibleLeads = useMemo(
+    () => leads.filter((l) => !l.optedOut && l.status !== 'Suppressed'),
+    [leads]
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -44,46 +67,145 @@ export function FollowUpsPage() {
   const detailTarget = followUps.find((f) => f.id === detailId) || null;
   const editTarget = followUps.find((f) => f.id === editId) || null;
 
+  const handleScanUnreplied = async () => {
+    setScanning(true);
+    try {
+      await scheduleUnrepliedFollowUps({ intervalDays: 0, limit: 10, generateWithAi: true });
+    } catch (err) {
+      notify('Follow-up Scan Failed', err.message, 'warning');
+    } finally {
+      setScanning(false);
+    }
+  };
+
+  const handleRunOrchestrator = async () => {
+    setOrchestrating(true);
+    try {
+      await orchestrateFollowUps({ intervalDays: 0, limit: 10, generateWithAi: true });
+    } catch (err) {
+      notify('Orchestrator Failed', err.message, 'warning');
+    } finally {
+      setOrchestrating(false);
+    }
+  };
+
+  const handleDispatchDue = async () => {
+    setDispatchingDue(true);
+    try {
+      await processDueApprovedFollowUps();
+    } catch (err) {
+      notify('Dispatch Failed', err.message, 'warning');
+    } finally {
+      setDispatchingDue(false);
+    }
+  };
+
   const handleCreate = async (e) => {
     e.preventDefault();
-    const targetLeadId = createForm.leadId || leads[0]?.id;
+    const targetLeadId = createForm.leadId || eligibleLeads[0]?.id;
     if (!targetLeadId || !createForm.message.trim()) {
-      setCreateError('Lead and follow-up message are required.');
+      setCreateError('Non-suppressed lead and follow-up message are required.');
       return;
     }
     setCreateError('');
-    await createFollowUp({
-      leadId: targetLeadId,
-      campaignId: createForm.campaignId || null,
-      sequenceNumber: Number(createForm.sequenceNumber) || 1,
-      scheduledAt: new Date(`${createForm.scheduledDate}T09:00:00Z`).toISOString(),
-      status: 'Scheduled',
-      subject: createForm.subject.trim() || null,
-      message: createForm.message.trim(),
-    });
-    setCreateOpen(false);
+    try {
+      await createFollowUp({
+        leadId: targetLeadId,
+        campaignId: createForm.campaignId || null,
+        sequenceNumber: Number(createForm.sequenceNumber) || 1,
+        scheduledAt: new Date(`${createForm.scheduledDate}T09:00:00Z`).toISOString(),
+        status: 'Pending Approval',
+        subject: createForm.subject.trim() || null,
+        message: createForm.message.trim(),
+      });
+      setCreateOpen(false);
+    } catch (err) {
+      setCreateError(err instanceof Error ? err.message : 'Unable to create follow-up.');
+    }
   };
 
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Follow-ups"
-        description="Manage scheduled, due, completed, and cancelled follow-up sequences persisted in PostgreSQL."
-        demoLabel="Database Queue"
+        title="Intelligent Follow-ups"
+        description="Persistent follow-up scheduling for un-replied leads. All generated follow-ups require explicit approval before Gmail sending and auto-cancel on replies or opt-outs."
+        demoLabel="Approval-Gated Engine"
         actions={
-          <Button
-            variant="primary"
-            disabled={leads.length === 0}
-            onClick={() => {
-              setCreateForm((p) => ({ ...p, leadId: leads[0]?.id || '' }));
-              setCreateOpen(true);
-            }}
-          >
-            <Plus className="h-4 w-4" />
-            Schedule Follow-up
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              disabled={orchestrating}
+              onClick={handleRunOrchestrator}
+            >
+              {orchestrating ? (
+                <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
+              ) : (
+                <Play className="h-4 w-4 text-emerald-400" />
+              )}
+              {orchestrating ? 'Orchestrating...' : 'Run Orchestrator'}
+            </Button>
+            {gmailStatus.connected && (
+              <Button
+                variant="outline"
+                disabled={dispatchingDue}
+                onClick={handleDispatchDue}
+              >
+                {dispatchingDue ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Send className="h-4 w-4 text-cyan-400" />
+                )}
+                Dispatch Approved Due
+              </Button>
+            )}
+            <Button variant="secondary" disabled={scanning} onClick={handleScanUnreplied}>
+              {scanning ? (
+                <Loader2 className="h-4 w-4 animate-spin text-cyan-400" />
+              ) : (
+                <Sparkles className="h-4 w-4 text-cyan-400" />
+              )}
+              {scanning ? 'Scanning Un-replied...' : 'Generate AI Follow-ups'}
+            </Button>
+            <Button
+              variant="primary"
+              disabled={eligibleLeads.length === 0}
+              onClick={() => {
+                setCreateForm((p) => ({ ...p, leadId: eligibleLeads[0]?.id || '' }));
+                setCreateError('');
+                setCreateOpen(true);
+              }}
+            >
+              <Plus className="h-4 w-4" />
+              Schedule Follow-up
+            </Button>
+          </div>
         }
       />
+
+      {orchestrationStatus && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#0b1120] px-4 py-2.5 text-xs text-slate-300">
+          <span>
+            Background Reply Monitor &amp; Sequence Orchestrator:{' '}
+            <strong className={orchestrationStatus.enabled ? 'text-emerald-300' : 'text-amber-300'}>
+              {orchestrationStatus.enabled
+                ? `Active (${Math.round((orchestrationStatus.intervalMs || 60000) / 1000)}s interval)`
+                : 'Manual Mode'}
+            </strong>
+            {orchestrationStatus.lastUserRun?.ranAt
+              ? ` · Last persisted run (${orchestrationStatus.lastUserRun.triggerType || 'MANUAL'}, ${orchestrationStatus.lastUserRun.status || 'COMPLETED'}): ${new Date(orchestrationStatus.lastUserRun.ranAt).toLocaleTimeString()}`
+              : ''}
+            {orchestrationStatus.retryPendingCount > 0
+              ? ` · ${orchestrationStatus.retryPendingCount} retry queued`
+              : ''}
+            {orchestrationStatus.recoveredInterruptedCount > 0
+              ? ` · ${orchestrationStatus.recoveredInterruptedCount} restart-recovered`
+              : ''}
+          </span>
+          <span className="text-[11px] text-slate-400">
+            Pending approvals are never dispatched automatically.
+          </span>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-800/90 bg-[#0f1629] p-3.5">
         <div className="flex flex-wrap items-center gap-1.5">
@@ -123,8 +245,23 @@ export function FollowUpsPage() {
 
       <FollowUpTable
         followUps={filtered}
+        gmailConnected={Boolean(gmailStatus.connected)}
         onView={(fu) => setDetailId(fu.id)}
         onEdit={(fu) => setEditId(fu.id)}
+        onApprove={async (fu) => {
+          try {
+            await approveFollowUp(fu.id);
+          } catch (err) {
+            notify('Approval Failed', err.message, 'warning');
+          }
+        }}
+        onSend={async (fu) => {
+          try {
+            await sendFollowUp(fu.id);
+          } catch (err) {
+            notify('Send Failed', err.message, 'warning');
+          }
+        }}
         onCancel={(fu) =>
           updateFollowUp(fu.id, { status: 'Cancelled' }, 'Follow-up Cancelled')
         }
@@ -133,8 +270,24 @@ export function FollowUpsPage() {
 
       <FollowUpDetails
         followUp={detailTarget}
+        gmailConnected={Boolean(gmailStatus.connected)}
         onClose={() => setDetailId(null)}
         onEdit={(fu) => setEditId(fu.id)}
+        onApprove={async (fu) => {
+          try {
+            await approveFollowUp(fu.id);
+          } catch (err) {
+            notify('Approval Failed', err.message, 'warning');
+          }
+        }}
+        onSend={async (fu) => {
+          try {
+            await sendFollowUp(fu.id);
+            setDetailId(null);
+          } catch (err) {
+            notify('Send Failed', err.message, 'warning');
+          }
+        }}
         onComplete={(fu) => {
           updateFollowUp(fu.id, { status: 'Completed' }, 'Follow-up Completed');
           setDetailId(null);
@@ -155,7 +308,7 @@ export function FollowUpsPage() {
         isOpen={createOpen}
         onClose={() => setCreateOpen(false)}
         title="Schedule Follow-up"
-        subtitle="Create a new follow-up sequence step in PostgreSQL"
+        subtitle="Create a new approval-gated follow-up step persisted in PostgreSQL"
         footer={
           <>
             <Button variant="ghost" onClick={() => setCreateOpen(false)}>
@@ -173,7 +326,10 @@ export function FollowUpsPage() {
               label="Lead"
               value={createForm.leadId}
               onChange={(e) => setCreateForm((p) => ({ ...p, leadId: e.target.value }))}
-              options={leads.map((l) => ({ value: l.id, label: `${l.contactName} (${l.company})` }))}
+              options={eligibleLeads.map((l) => ({
+                value: l.id,
+                label: `${l.contactName} (${l.company})`,
+              }))}
             />
             <Select
               label="Campaign (Optional)"

@@ -76,3 +76,7 @@ export const geminiLeadQualificationSchema = z.object({
   aiExplanation: cleanQualText(1500),
   recommendedNextAction: cleanQualText(500),
 });
+
+export const optOutLeadSchema = z.object({
+  reason: z.string().trim().max(500).optional().nullable(),
+});

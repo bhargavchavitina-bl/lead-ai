@@ -41,7 +41,7 @@ export function ActivityPage() {
     <div className="space-y-5">
       <PageHeader
         title="Activity Logs"
-        description="Audit simulated discovery, research, qualification, outreach, and agent control events."
+        description="Audit autonomous agent runs, task retries, discovery, research, qualification, outreach, and reply events."
         demoLabel={`${filtered.length} Events`}
       />
 

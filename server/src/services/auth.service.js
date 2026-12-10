@@ -18,21 +18,17 @@ export async function registerUser({ name, email, password }) {
   }
 
   const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+  const { userId: _omitUserId, ...defaultIcpFields } = buildDefaultIcpData('nested');
 
-  const user = await prisma.$transaction(
-    async (tx) => {
-      const createdUser = await tx.user.create({
-        data: {
-          name,
-          email,
-          passwordHash,
-        },
-        select: SAFE_USER_SELECT,
-      });
-
-      await tx.agentConfiguration.create({
-        data: {
-          userId: createdUser.id,
+  // Use a single atomic nested write instead of an interactive transaction to avoid
+  // transient P2028 closed-transaction errors on hosted PgBouncer transaction poolers.
+  const user = await prisma.user.create({
+    data: {
+      name,
+      email,
+      passwordHash,
+      agentConfig: {
+        create: {
           agentName: 'Atlas B2B Scout v1',
           status: 'PAUSED',
           goal: 'Discover and qualify mid-market B2B prospects for AI automation',
@@ -45,16 +41,13 @@ export async function registerUser({ name, email, password }) {
           targetLeadCount: 25,
           workingHours: { start: '08:00', end: '18:00' },
         },
-      });
-
-      await tx.icpProfile.create({
-        data: buildDefaultIcpData(createdUser.id),
-      });
-
-      return createdUser;
+      },
+      icpProfiles: {
+        create: defaultIcpFields,
+      },
     },
-    { maxWait: 10000, timeout: 15000 }
-  );
+    select: SAFE_USER_SELECT,
+  });
 
   const token = signAuthToken(user);
   return { user, token };

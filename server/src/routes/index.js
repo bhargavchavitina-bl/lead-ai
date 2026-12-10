@@ -8,6 +8,7 @@ import conversationsRoutes from './conversations.routes.js';
 import dashboardRoutes from './dashboard.routes.js';
 import discoveryRoutes from './discovery.routes.js';
 import followupsRoutes from './followups.routes.js';
+import gmailRoutes from './gmail.routes.js';
 import healthRoutes from './health.routes.js';
 import icpRoutes from './icp.routes.js';
 import leadsRoutes from './leads.routes.js';
@@ -30,5 +31,6 @@ router.use('/dashboard', dashboardRoutes);
 router.use('/research', researchRoutes);
 router.use('/icp', icpRoutes);
 router.use('/discovery', discoveryRoutes);
+router.use('/gmail', gmailRoutes);
 
 export default router;

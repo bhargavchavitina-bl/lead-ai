@@ -54,7 +54,7 @@ export function CampaignForm({ isOpen, onClose, initialData, onSubmit }) {
       isOpen={isOpen}
       onClose={onClose}
       title={initialData ? 'Edit Campaign' : 'Create New Campaign'}
-      subtitle="Configure targeting, scoring thresholds, and simulated outreach limits"
+      subtitle="Configure targeting, scoring thresholds, and outreach limits"
       maxWidth="max-w-2xl"
       footer={
         <>
@@ -79,7 +79,11 @@ export function CampaignForm({ isOpen, onClose, initialData, onSubmit }) {
             label="Status"
             value={form.status}
             onChange={(e) => setForm((p) => ({ ...p, status: e.target.value }))}
-            options={CAMPAIGN_STATUSES}
+            options={
+              initialData
+                ? CAMPAIGN_STATUSES
+                : CAMPAIGN_STATUSES.filter((s) => s !== 'Active')
+            }
           />
         </div>
 

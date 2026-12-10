@@ -13,6 +13,7 @@ export async function getDashboardOverview(userId) {
     leads,
     outreachEmails,
     conversations,
+    allFollowUps,
     upcomingFollowUps,
     recentActivity,
     agentConfig,
@@ -24,16 +25,20 @@ export async function getDashboardOverview(userId) {
     }),
     prisma.outreachEmail.findMany({
       where: { userId },
-      select: { id: true, status: true, sentAt: true, createdAt: true },
+      select: { id: true, status: true, deliveryStatus: true, sentAt: true, createdAt: true },
     }),
     prisma.conversation.findMany({
       where: { userId },
       select: { id: true, classification: true, unread: true, status: true },
     }),
     prisma.followUp.findMany({
+      where: { userId },
+      select: { id: true, status: true },
+    }),
+    prisma.followUp.findMany({
       where: {
         userId,
-        status: { in: ['DUE_TODAY', 'UPCOMING', 'SCHEDULED'] },
+        status: { in: ['DUE_TODAY', 'UPCOMING', 'PENDING_APPROVAL', 'APPROVED', 'SCHEDULED'] },
       },
       include: {
         lead: {
@@ -63,12 +68,24 @@ export async function getDashboardOverview(userId) {
       ['QUALIFIED', 'CONTACTED', 'INTERESTED', 'MEETING', 'CLOSED'].includes(l.leadStatus)
   ).length;
 
-  const sentEmails = outreachEmails.filter((e) => e.status === 'SENT').length;
+  const sentEmails = outreachEmails.filter(
+    (e) => e.status === 'SENT' || e.status === 'BOUNCED'
+  ).length;
+  const deliveredEmails = outreachEmails.filter(
+    (e) => e.status === 'SENT' && e.deliveryStatus !== 'BOUNCED'
+  ).length;
+  const bouncedEmails = outreachEmails.filter(
+    (e) => e.status === 'BOUNCED' || e.deliveryStatus === 'BOUNCED'
+  ).length;
   const failedEmails = outreachEmails.filter((e) => e.status === 'FAILED').length;
-  const deliveryRate =
-    sentEmails + failedEmails > 0
-      ? Math.round((sentEmails / (sentEmails + failedEmails)) * 100)
-      : 100;
+  const pendingApprovals = outreachEmails.filter((e) => e.status === 'PENDING_APPROVAL').length;
+  const approvedEmails = outreachEmails.filter((e) => e.status === 'APPROVED').length;
+  const scheduledFollowUps = allFollowUps.filter((f) =>
+    ['DUE_TODAY', 'UPCOMING', 'PENDING_APPROVAL', 'APPROVED', 'SCHEDULED'].includes(f.status)
+  ).length;
+
+  const totalAttempts = deliveredEmails + bouncedEmails + failedEmails;
+  const deliveryRate = totalAttempts > 0 ? Math.round((deliveredEmails / totalAttempts) * 100) : 100;
 
   const totalReplies = conversations.length;
   const interestedCount = conversations.filter((c) =>
@@ -121,7 +138,7 @@ export async function getDashboardOverview(userId) {
     if (l.qualificationStatus === 'QUALIFIED') addToDay(l.createdAt, 'qualified');
   }
   for (const e of outreachEmails) {
-    if (e.status === 'SENT') addToDay(e.sentAt || e.createdAt, 'sent');
+    if (e.status === 'SENT' || e.status === 'BOUNCED') addToDay(e.sentAt || e.createdAt, 'sent');
   }
 
   const timeline = Array.from(dayBuckets.values()).sort((a, b) =>
@@ -133,7 +150,12 @@ export async function getDashboardOverview(userId) {
       totalLeads,
       qualifiedLeads,
       sentEmails,
+      deliveredEmails,
+      bouncedEmails,
       failedEmails,
+      pendingApprovals,
+      approvedEmails,
+      scheduledFollowUps,
       deliveryRate,
       totalReplies,
       replyRate,

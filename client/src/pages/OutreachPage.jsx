@@ -1,30 +1,64 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Search } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2, Search, Sparkles } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { ApprovalControls } from '../components/outreach/ApprovalControls.jsx';
 import { EmailEditor } from '../components/outreach/EmailEditor.jsx';
 import { EmailPreview } from '../components/outreach/EmailPreview.jsx';
 import { EmailTable } from '../components/outreach/EmailTable.jsx';
+import { Button } from '../components/ui/Button.jsx';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card.jsx';
+import { Textarea } from '../components/ui/Input.jsx';
+import { Modal } from '../components/ui/Modal.jsx';
 import { PageHeader } from '../components/ui/PageHeader.jsx';
+import { Select } from '../components/ui/Select.jsx';
 import { useAppState } from '../context/AppStateContext.jsx';
 
 const TABS = [
   { key: 'All', label: 'All' },
-  { key: 'Draft', label: 'Drafts' },
   { key: 'Pending Approval', label: 'Pending Approval' },
-  { key: 'Scheduled', label: 'Scheduled' },
+  { key: 'Approved', label: 'Approved' },
+  { key: 'Draft', label: 'Drafts' },
   { key: 'Sent', label: 'Sent' },
+  { key: 'Bounced', label: 'Bounced' },
+  { key: 'Rejected', label: 'Rejected' },
   { key: 'Failed', label: 'Failed' },
 ];
 
 export function OutreachPage() {
-  const { outreachEmails, updateOutreachEmail, notify } = useAppState();
+  const {
+    outreachEmails,
+    leads,
+    campaigns,
+    gmailStatus,
+    generateOutreachEmail,
+    updateOutreachEmail,
+    approveOutreachEmail,
+    rejectOutreachEmail,
+    sendOutreachEmail,
+    notify,
+  } = useAppState();
 
   const [activeTab, setActiveTab] = useState('All');
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState(outreachEmails[0]?.id || null);
   const [isEditing, setIsEditing] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
   const [draftForm, setDraftForm] = useState({ recipientEmail: '', subject: '', body: '' });
+
+  const [genOpen, setGenOpen] = useState(false);
+  const [genLoading, setGenLoading] = useState(false);
+  const [genError, setGenError] = useState('');
+  const [genForm, setGenForm] = useState({
+    leadId: '',
+    campaignId: '',
+    emailType: 'INITIAL',
+    customInstructions: '',
+  });
+
+  const eligibleLeads = useMemo(
+    () => leads.filter((l) => !l.optedOut && l.status !== 'Suppressed' && l.contactEmail !== 'No email'),
+    [leads]
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -38,8 +72,7 @@ export function OutreachPage() {
     });
   }, [outreachEmails, activeTab, search]);
 
-  const selectedEmail =
-    filtered.find((e) => e.id === selectedId) || filtered[0] || null;
+  const selectedEmail = filtered.find((e) => e.id === selectedId) || filtered[0] || null;
 
   useEffect(() => {
     if (selectedEmail) {
@@ -50,7 +83,7 @@ export function OutreachPage() {
       });
       setIsEditing(false);
     }
-  }, [selectedEmail?.id]);
+  }, [selectedEmail?.id, selectedEmail?.updatedAt]);
 
   const handleFieldChange = (field, value) => {
     setDraftForm((prev) => ({ ...prev, [field]: value }));
@@ -58,48 +91,143 @@ export function OutreachPage() {
 
   const handleSaveDraft = async () => {
     if (!selectedEmail) return;
-    await updateOutreachEmail(selectedEmail.id, {
-      recipientEmail: draftForm.recipientEmail,
-      subject: draftForm.subject,
-      body: draftForm.body,
-      status: 'Draft',
-    });
-    setIsEditing(false);
-    notify('Draft Saved', 'Updated email draft in PostgreSQL.', 'success');
+    setActionBusy(true);
+    try {
+      await updateOutreachEmail(selectedEmail.id, {
+        recipientEmail: draftForm.recipientEmail,
+        subject: draftForm.subject,
+        body: draftForm.body,
+        status: 'Pending Approval',
+      });
+      setIsEditing(false);
+      notify('Draft Saved', 'Updated email draft in Supabase PostgreSQL.', 'success');
+    } catch {
+      // toast handled in context
+    } finally {
+      setActionBusy(false);
+    }
   };
 
   const handleApprove = async () => {
     if (!selectedEmail) return;
-    await updateOutreachEmail(selectedEmail.id, {
-      recipientEmail: isEditing ? draftForm.recipientEmail : selectedEmail.recipientEmail,
-      subject: isEditing ? draftForm.subject : selectedEmail.subject,
-      body: isEditing ? draftForm.body : selectedEmail.body,
-      status: 'Scheduled',
-    });
-    setIsEditing(false);
-    notify('Email Approved', 'Moved to Scheduled queue in PostgreSQL.', 'success');
+    setActionBusy(true);
+    try {
+      await approveOutreachEmail(
+        selectedEmail.id,
+        isEditing
+          ? {
+              recipientEmail: draftForm.recipientEmail,
+              subject: draftForm.subject,
+              body: draftForm.body,
+            }
+          : {}
+      );
+      setIsEditing(false);
+    } catch (err) {
+      notify('Approval Failed', err.message, 'warning');
+    } finally {
+      setActionBusy(false);
+    }
   };
 
   const handleReject = async () => {
     if (!selectedEmail) return;
-    await updateOutreachEmail(selectedEmail.id, { status: 'Draft' });
-    notify('Moved to Drafts', 'Outreach returned to Draft status in PostgreSQL.', 'info');
+    setActionBusy(true);
+    try {
+      await rejectOutreachEmail(selectedEmail.id, 'Rejected during operator review');
+      setIsEditing(false);
+    } catch (err) {
+      notify('Reject Failed', err.message, 'warning');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleSend = async () => {
+    if (!selectedEmail) return;
+    setActionBusy(true);
+    try {
+      await sendOutreachEmail(selectedEmail.id);
+    } catch (err) {
+      notify('Gmail Send Failed', err.message, 'warning');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleGenerate = async (e) => {
+    e.preventDefault();
+    const targetLeadId = genForm.leadId || eligibleLeads[0]?.id;
+    if (!targetLeadId) {
+      setGenError('Select a non-suppressed lead with a valid email address.');
+      return;
+    }
+    setGenError('');
+    setGenLoading(true);
+    try {
+      const created = await generateOutreachEmail({
+        leadId: targetLeadId,
+        campaignId: genForm.campaignId || null,
+        emailType: genForm.emailType,
+        customInstructions: genForm.customInstructions.trim() || undefined,
+      });
+      setSelectedId(created.id);
+      setActiveTab('Pending Approval');
+      setGenOpen(false);
+    } catch (err) {
+      setGenError(err instanceof Error ? err.message : 'Unable to generate outreach draft.');
+    } finally {
+      setGenLoading(false);
+    }
   };
 
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Outreach Queue"
-        description="Review AI-drafted outreach messages, edit copy, and approve or reject messages before dispatch."
-        demoLabel="No Real Emails Sent"
+        title="Outreach & Approval Queue"
+        description="Generate personalized AI sales emails from verified company research, inspect facts vs. assumptions, approve messages, and dispatch via Gmail."
+        demoLabel={gmailStatus.connected ? `Gmail: ${gmailStatus.email}` : 'Approval Gate Active'}
+        actions={
+          <Button
+            variant="primary"
+            disabled={eligibleLeads.length === 0}
+            onClick={() => {
+              setGenForm((p) => ({ ...p, leadId: eligibleLeads[0]?.id || '' }));
+              setGenError('');
+              setGenOpen(true);
+            }}
+          >
+            <Sparkles className="h-4 w-4" />
+            Generate AI Email
+          </Button>
+        }
       />
 
-      <div className="flex items-center gap-2.5 rounded-lg border border-cyan-500/25 bg-cyan-500/10 px-4 py-2.5 text-xs text-cyan-200">
-        <AlertCircle className="h-4 w-4 shrink-0 text-cyan-400" />
-        <span>
-          Demo Outreach Workspace: Approving or editing emails updates local demo state only. Real Gmail sending begins in Phase 6.
-        </span>
-      </div>
+      {gmailStatus.connected ? (
+        <div className="flex items-center justify-between gap-2.5 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-200">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+            <span>
+              Gmail Connected as <strong>{gmailStatus.email}</strong>. Only explicitly approved emails can be dispatched.
+            </span>
+          </div>
+          <Link to="/settings?section=email" className="font-medium text-emerald-300 underline">
+            Gmail Settings
+          </Link>
+        </div>
+      ) : (
+        <div className="flex items-center justify-between gap-2.5 rounded-lg border border-amber-500/25 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0 text-amber-400" />
+            <span>
+              Gmail is not connected yet. You can generate, edit, and approve outreach drafts now; connect Gmail OAuth 2.0 in Settings when ready to send live emails.
+            </span>
+          </div>
+          <Link to="/settings?section=email" className="shrink-0 font-medium text-amber-300 underline">
+            Connect Gmail
+          </Link>
+        </div>
+      )}
 
       {/* Tabs & Search */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-800/90 bg-[#0f1629] p-3.5">
@@ -151,15 +279,18 @@ export function OutreachPage() {
         <div className="xl:col-span-5">
           <Card>
             <CardHeader>
-              <CardTitle>{isEditing ? 'Edit Outreach Draft' : 'Email Preview'}</CardTitle>
+              <CardTitle>{isEditing ? 'Edit Outreach Draft' : 'Email Preview & Approval'}</CardTitle>
               {selectedEmail && (
                 <ApprovalControls
                   isEditing={isEditing}
                   status={selectedEmail.status}
+                  busy={actionBusy}
+                  gmailConnected={Boolean(gmailStatus.connected)}
                   onToggleEdit={() => setIsEditing((p) => !p)}
                   onSaveDraft={handleSaveDraft}
                   onApprove={handleApprove}
                   onReject={handleReject}
+                  onSend={handleSend}
                 />
               )}
             </CardHeader>
@@ -176,12 +307,73 @@ export function OutreachPage() {
                   <EmailPreview email={selectedEmail} />
                 )
               ) : (
-                <p className="text-xs text-slate-400">Select an email to inspect or edit.</p>
+                <p className="text-xs text-slate-400">
+                  Select an email draft to inspect, edit, approve, or send via Gmail.
+                </p>
               )}
             </CardContent>
           </Card>
         </div>
       </div>
+
+      {/* Generate AI Email Modal */}
+      <Modal
+        isOpen={genOpen}
+        onClose={() => setGenOpen(false)}
+        title="Generate Personalized AI Email"
+        subtitle="Uses Gemini + verified company research & ICP qualification without fabricating facts"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setGenOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="primary" type="submit" form="gen-outreach-form" disabled={genLoading}>
+              {genLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+              {genLoading ? 'Generating...' : 'Generate Draft'}
+            </Button>
+          </>
+        }
+      >
+        <form id="gen-outreach-form" onSubmit={handleGenerate} className="space-y-4">
+          <Select
+            label="Target Lead (with email)"
+            value={genForm.leadId || eligibleLeads[0]?.id || ''}
+            onChange={(e) => setGenForm((p) => ({ ...p, leadId: e.target.value }))}
+            options={eligibleLeads.map((l) => ({
+              value: l.id,
+              label: `${l.contactName} (${l.company}) — Score ${l.leadScore}`,
+            }))}
+          />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Select
+              label="Campaign Context (Optional)"
+              value={genForm.campaignId}
+              onChange={(e) => setGenForm((p) => ({ ...p, campaignId: e.target.value }))}
+              options={[
+                { value: '', label: 'General Direct Outreach' },
+                ...campaigns.map((c) => ({ value: c.id, label: c.name })),
+              ]}
+            />
+            <Select
+              label="Email Type"
+              value={genForm.emailType}
+              onChange={(e) => setGenForm((p) => ({ ...p, emailType: e.target.value }))}
+              options={[
+                { value: 'INITIAL', label: 'Initial Outreach' },
+                { value: 'FOLLOW_UP', label: 'Follow-up Email' },
+              ]}
+            />
+          </div>
+          <Textarea
+            label="Operator Guidance (Optional)"
+            rows={3}
+            placeholder="e.g., Focus on invoice reconciliation delays and keep CTA under 15 minutes..."
+            value={genForm.customInstructions}
+            onChange={(e) => setGenForm((p) => ({ ...p, customInstructions: e.target.value }))}
+          />
+          {genError && <p className="text-xs text-rose-400">{genError}</p>}
+        </form>
+      </Modal>
     </div>
   );
 }

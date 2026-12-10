@@ -71,6 +71,34 @@ export function validateEnv(rawEnv) {
     60000
   );
 
+  const tokenEncryptionKey = (rawEnv.TOKEN_ENCRYPTION_KEY || '').trim();
+  if (tokenEncryptionKey && tokenEncryptionKey.length < 16) {
+    throw new Error('TOKEN_ENCRYPTION_KEY must be at least 16 characters when configured.');
+  }
+
+  const enableBackgroundScheduler =
+    rawEnv.ENABLE_BACKGROUND_SCHEDULER !== undefined
+      ? rawEnv.ENABLE_BACKGROUND_SCHEDULER === 'true'
+      : nodeEnv !== 'test';
+  const schedulerIntervalMs = parsePositiveInt(
+    rawEnv.SCHEDULER_INTERVAL_MS,
+    60000,
+    'SCHEDULER_INTERVAL_MS',
+    5000,
+    3600000
+  );
+  const enableAutonomousAgent =
+    rawEnv.ENABLE_AUTONOMOUS_AGENT !== undefined
+      ? rawEnv.ENABLE_AUTONOMOUS_AGENT === 'true'
+      : true;
+  const agentDefaultMaxDailyAiCalls = parsePositiveInt(
+    rawEnv.AGENT_MAX_DAILY_AI_CALLS,
+    40,
+    'AGENT_MAX_DAILY_AI_CALLS',
+    1,
+    1000
+  );
+
   return Object.freeze({
     port,
     nodeEnv,
@@ -93,5 +121,15 @@ export function validateEnv(rawEnv) {
     tavilyApiKey: (rawEnv.TAVILY_API_KEY || '').trim(),
     serperApiKey: (rawEnv.SERPER_API_KEY || '').trim(),
     braveSearchApiKey: (rawEnv.BRAVE_SEARCH_API_KEY || '').trim(),
+    gmailClientId: (rawEnv.GMAIL_CLIENT_ID || '').trim(),
+    gmailClientSecret: (rawEnv.GMAIL_CLIENT_SECRET || '').trim(),
+    gmailRedirectUri: (
+      rawEnv.GMAIL_REDIRECT_URI || `http://localhost:${port}/api/gmail/callback`
+    ).trim(),
+    tokenEncryptionKey,
+    enableBackgroundScheduler,
+    schedulerIntervalMs,
+    enableAutonomousAgent,
+    agentDefaultMaxDailyAiCalls,
   });
 }

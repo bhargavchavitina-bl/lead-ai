@@ -4,8 +4,11 @@ import { EmptyState } from '../ui/EmptyState.jsx';
 const EMAIL_STATUS_TONE = {
   Draft: 'neutral',
   'Pending Approval': 'warning',
+  Approved: 'cyan',
   Scheduled: 'cyan',
   Sent: 'success',
+  Bounced: 'danger',
+  Rejected: 'danger',
   Failed: 'danger',
 };
 
@@ -14,7 +17,7 @@ export function EmailTable({ emails = [], selectedId, onSelect }) {
     return (
       <EmptyState
         title="No emails in this tab"
-        description="Select another outreach status filter or search query."
+        description="Select another outreach status filter or generate a personalized AI email draft."
       />
     );
   }
@@ -44,7 +47,12 @@ export function EmailTable({ emails = [], selectedId, onSelect }) {
                   }`}
                 >
                   <td className="px-4 py-3">
-                    <p className="font-medium text-slate-100">{email.recipientName}</p>
+                    <div className="flex items-center gap-1.5">
+                      <p className="font-medium text-slate-100">{email.recipientName}</p>
+                      {email.emailType === 'FOLLOW_UP' && (
+                        <Badge tone="info">Follow-up</Badge>
+                      )}
+                    </div>
                     <p className="text-[11px] text-slate-400">{email.company}</p>
                   </td>
                   <td className="px-3 py-3 text-slate-300">{email.campaignName}</td>

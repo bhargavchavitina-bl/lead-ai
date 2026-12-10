@@ -19,12 +19,13 @@ A production-oriented autonomous B2B AI lead generation and outreach platform bu
 - JavaScript (ES Modules)
 - Prisma ORM + Supabase PostgreSQL (`@prisma/client`, `prisma`)
 - Custom Authentication (`bcrypt` password hashing + `jsonwebtoken` stored in HttpOnly cookies)
-- Validation & Security (`zod`, `cookie-parser`, `express-rate-limit`, `cors`, `dotenv`)
+- Validation & Security (`zod`, `cookie-parser`, `express-rate-limit`, `cors`, `dotenv`, Node `crypto` AES-256-GCM token encryption)
 - AI Research & Lead Discovery Engine (`@google/genai`, SSRF-guarded official website collector, pluggable search providers, ICP scoring & duplicate detection)
+- Autonomous Sales Intelligence & Outreach (Phase 6: Gemini personalized outreach generation, explicit human approval gates, Gmail OAuth 2.0 integration, persistent follow-up scheduling, AI reply intent classification, opt-out compliance, and analytics)
+- Follow-ups & Reply Intelligence Orchestration (Phase 7: DB-backed background Gmail reply monitor and multi-step sequence orchestrator in `server/src/jobs/phase7Scheduler.js`, `OBJECTION` & `OUT_OF_OFFICE` return-date intelligence, Inbox-to-Outreach approval drafting, and post-OOO rescheduling)
 
 ### Planned in Upcoming Phases
-- **Background Infrastructure (Later Phases):** Redis + BullMQ
-- **Outreach Integration (Phase 6+):** Gmail API
+- **Background Infrastructure (Later Phases):** Redis + BullMQ distributed workers & bounded autonomous loops (Phase 8+)
 
 ## Project Structure
 
@@ -77,7 +78,7 @@ lead zap/
 - **npm** >= 10 (verified on `11.13.0`)
 - **Git**
 
-> Supabase PostgreSQL (`DATABASE_URL`, `DIRECT_URL`), `JWT_SECRET`, and Google Gemini (`GEMINI_API_KEY`) are required in `server/.env` for Phases 3–5. External web search keys (`TAVILY_API_KEY`, `SERPER_API_KEY`, `BRAVE_SEARCH_API_KEY`) remain optional.
+> Supabase PostgreSQL (`DATABASE_URL`, `DIRECT_URL`), `JWT_SECRET`, and Google Gemini (`GEMINI_API_KEY`) are required in `server/.env` for Phases 3–6. To enable live Gmail OAuth 2.0 sending and reply syncing, configure `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REDIRECT_URI`, and `TOKEN_ENCRYPTION_KEY`. External web search keys (`TAVILY_API_KEY`, `SERPER_API_KEY`, `BRAVE_SEARCH_API_KEY`) remain optional.
 
 ## Installation
 

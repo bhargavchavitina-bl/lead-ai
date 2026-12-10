@@ -18,6 +18,9 @@ export function CampaignsPage() {
     createCampaign,
     updateCampaign,
     deleteCampaign,
+    attachCampaignLeads,
+    generateCampaignEmails,
+    triggerAgentRun,
   } = useAppState();
 
   const [statusFilter, setStatusFilter] = useState('All');
@@ -77,7 +80,7 @@ export function CampaignsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Campaigns"
-        description="Organize target audiences, scoring thresholds, and outreach sequences using local demo campaigns."
+        description="Manage target audiences, assign qualified leads, generate personalized AI sequences, and monitor outreach conversion metrics."
         demoLabel={`${campaigns.length} Campaigns`}
         actions={
           <Button
@@ -181,12 +184,17 @@ export function CampaignsPage() {
       <CampaignDetails
         campaign={selectedCampaign}
         leads={leads}
+        outreachEmails={outreachEmails}
+        inboxConversations={inboxConversations}
         onClose={() => setSelectedCampaignId(null)}
         onEdit={(c) => {
           setEditingCampaign(c);
           setFormOpen(true);
         }}
         onDelete={deleteCampaign}
+        onAttachLeads={attachCampaignLeads}
+        onGenerateEmails={generateCampaignEmails}
+        onRunAutonomous={(campaignId) => triggerAgentRun({ campaignId, maxTasks: 8 })}
       />
     </div>
   );

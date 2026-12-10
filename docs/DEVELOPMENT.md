@@ -41,6 +41,18 @@
 | `TAVILY_API_KEY` | Optional (Phase 4) | — | API key when `RESEARCH_SEARCH_PROVIDER=tavily` |
 | `SERPER_API_KEY` | Optional (Phase 4) | — | API key when `RESEARCH_SEARCH_PROVIDER=serper` |
 | `BRAVE_SEARCH_API_KEY` | Optional (Phase 4) | — | API key when `RESEARCH_SEARCH_PROVIDER=brave` |
+| `GMAIL_CLIENT_ID` | Optional (Phase 6) | — | Google Cloud OAuth 2.0 Web Client ID for Gmail connect/send/read |
+| `GMAIL_CLIENT_SECRET` | Optional (Phase 6) | — | Google Cloud OAuth 2.0 Client Secret (backend only, never expose to `client/`) |
+| `GMAIL_REDIRECT_URI` | Phase 6 | `http://localhost:5000/api/gmail/callback` | Authorized OAuth 2.0 redirect URI registered in Google Cloud Console |
+| `TOKEN_ENCRYPTION_KEY` | Recommended (Phase 6) | Derived from `JWT_SECRET` | 16+ (recommended 32+) character secret used for AES-256-GCM encryption of stored Gmail OAuth tokens |
+| `ENABLE_BACKGROUND_SCHEDULER` | Optional (Phase 7) | `true` (except `test`) | Enables the Phase 7 DB-backed reply monitor & follow-up sequence orchestrator |
+| `SCHEDULER_INTERVAL_MS` | Optional (Phase 7) | `60000` | Polling interval (ms) for background reply monitoring & approved follow-up orchestration (`5000`–`3600000`) |
+
+#### Gmail OAuth 2.0 Manual Setup (Phase 6)
+1. In Google Cloud Console, enable the **Gmail API** for your project.
+2. Configure the **OAuth consent screen** and add scopes `https://www.googleapis.com/auth/gmail.send`, `https://www.googleapis.com/auth/gmail.readonly`, and `https://www.googleapis.com/auth/userinfo.email`.
+3. Create an **OAuth 2.0 Client ID** (Web application) with authorized redirect URI `http://localhost:5000/api/gmail/callback`.
+4. Add `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REDIRECT_URI`, and `TOKEN_ENCRYPTION_KEY` to `server/.env`, restart the backend, and connect your account in **Settings -> Email (Gmail)**.
 
 ### Frontend (`client/.env`)
 
@@ -69,7 +81,7 @@ Run from the repository root:
 ## 5. Verification Checks
 
 1. Start both services with `npm run dev`.
-2. Visit `http://localhost:5000/api/health` and `http://localhost:5173/api/health` — both should return HTTP `200` JSON with `"success": true`, `"phase": 5`, `"geminiConfigured": true`, and `"database": "connected"`.
+2. Visit `http://localhost:5000/api/health` and `http://localhost:5173/api/health` — both should return HTTP `200` JSON with `"success": true`, `"phase": 7`, `"schedulerEnabled": true`, `"geminiConfigured": true`, and `"database": "connected"`.
 3. Visit `http://localhost:5173/` while unauthenticated — should redirect to `/login` showing **API Connected** and **Protected by HttpOnly JWT Cookies**.
 4. Register a new account via `/register` or sign in with the development seed account (`alex.rivera@leadzap.example.com`, configured via `DEV_SEED_PASSWORD` in `server/prisma/seed.js`) and confirm workspace data loads cleanly and persists across browser reloads and backend restarts.
 5. Visit `/system` and click **Re-check** to verify live Express + Supabase PostgreSQL connectivity.

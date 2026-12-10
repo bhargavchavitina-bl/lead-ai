@@ -1,7 +1,7 @@
 # Project Status — Autonomous B2B AI Lead Generation & Outreach Agent
 
-> **Current Phase:** Phase 5 — Autonomous Lead Discovery & Intelligent Qualification (**Completed**)  
-> **Last Updated:** 2026-12-03  
+> **Current Phase:** Phase 8 — Autonomous Agent Orchestration & Bounded Autonomy (**Completed**)  
+> **Last Updated:** 2026-12-08  
 > **Environment Verified:** Node.js `v24.16.0`, npm `11.13.0`, Git `2.51.2`, Windows
 
 ---
@@ -13,9 +13,9 @@
 - [x] **Phase 3** — Backend, Database & Authentication
 - [x] **Phase 4** — Gemini AI & Research Agent
 - [x] **Phase 5** — Autonomous Lead Discovery & Intelligent Qualification
-- [ ] **Phase 6** — Outreach, Gmail & Campaign Management
-- [ ] **Phase 7** — Follow-ups & Reply Intelligence
-- [ ] **Phase 8** — Autonomous Agent Orchestration & Bounded Autonomy
+- [x] **Phase 6** — Autonomous Sales Intelligence & Outreach
+- [x] **Phase 7** — Follow-ups & Reply Intelligence
+- [x] **Phase 8** — Autonomous Agent Orchestration & Bounded Autonomy
 - [ ] **Phase 9** — Testing, Security, Monitoring & Reliability
 - [ ] **Phase 10** — Deployment, Production & Launch
 
@@ -140,37 +140,54 @@
 
 ---
 
-## Phase 6 — Outreach, Gmail & Campaign Management
+## Phase 6 — Autonomous Sales Intelligence & Outreach
 
-- **Status:** Pending
-- **Features Completed:** None yet.
-- **Outstanding Tasks:**
-  - Integrate Gmail OAuth/API sending through backend services.
-  - Build personalized email generation, campaign scheduling, send-rate caps, and human approval workflows.
-- **Important Decisions:** Deferred to Phase 6.
-- **Known Issues:** None.
+- **Status:** Completed
+- **Features Completed:**
+  - Applied Supabase migration `20261203164200_phase6_sales_intelligence_outreach`: added `GmailConnection` model, `OutreachEmailType`, `DeliveryStatus`, `GmailConnectionStatus`, `CampaignStatus.PENDING_APPROVAL`, `OutreachStatus` (`APPROVED`, `REJECTED`, `BOUNCED`), `FollowUpStatus` (`PENDING_APPROVAL`, `APPROVED`), `ReplyClassification.NEEDS_MORE_INFO`, approval/Gmail/opt-out tracking fields on `OutreachEmail`, `FollowUp`, `Lead`, `Conversation`, and `ConversationMessage`.
+  - Built AES-256-GCM encryption utility (`server/src/utils/crypto.js`) and Gmail OAuth 2.0 service (`server/src/services/gmail/gmail.service.js`, `/api/gmail/*`) supporting OAuth state validation, encrypted token storage, automatic token refresh, disconnect cleanup, duplicate-safe MIME dispatch, and thread/bounce sync.
+  - Added Gemini personalized email generation (`generatePersonalizedEmailWithGemini`) citing verified facts vs. explicit assumptions (`POST /api/outreach/generate`), explicit approval/rejection gates (`POST /api/outreach/:id/approve`, `POST /api/outreach/:id/reject`), approval invalidation on content edit, and duplicate-safe Gmail dispatch (`POST /api/outreach/:id/send`).
+  - Extended Campaign Management (`POST /api/campaigns/:id/leads`, `POST /api/campaigns/:id/generate-emails`), preventing automatic activation on create and tracking per-lead outreach progress.
+  - Built persistent Follow-up Engine (`POST /api/follow-ups/schedule-unreplied`, `POST /api/follow-ups/:id/approve`, `POST /api/follow-ups/:id/send`, `POST /api/follow-ups/process-due`) with duplicate sequence prevention, strict approval gates, and auto-cancellation on reply or opt-out.
+  - Built AI Email Response Intelligence (`POST /api/conversations/ingest`, `POST /api/conversations/:id/classify`, `POST /api/conversations/sync-gmail`, `POST /api/leads/:id/opt-out`) classifying replies across 6 intent classes, drafting operator-only suggested replies, and enforcing `SUPPRESSED` opt-out compliance.
+  - Extended real DB analytics (`dashboard.service.js`, `DashboardPage.jsx`, `AnalyticsPage.jsx`) and upgraded `SettingsPage.jsx`, `CampaignsPage.jsx`, `OutreachPage.jsx`, `FollowUpsPage.jsx`, and `InboxPage.jsx`.
+- **Important Decisions:**
+  - Gmail OAuth client credentials (`GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REDIRECT_URI`) and `TOKEN_ENCRYPTION_KEY` are strictly server-only; tests verify OAuth, refresh, send, bounce, and disconnect cleanly with mocked Google OAuth/Gmail API responses while manual Google Cloud OAuth setup is documented in `docs/DEVELOPMENT.md`.
+- **Known Issues / Manual Steps Pending:** Real Google Cloud Gmail OAuth credentials are not yet configured in local `server/.env`.
 
 ---
 
 ## Phase 7 — Follow-ups & Reply Intelligence
 
-- **Status:** Pending
-- **Features Completed:** None yet.
-- **Outstanding Tasks:**
-  - Implement incoming reply monitoring, intent classification (interested, objection, unsubscribe, out-of-office), and automated follow-up sequence orchestration.
-- **Important Decisions:** Deferred to Phase 7.
-- **Known Issues:** None.
+- **Status:** Completed
+- **Features Completed:**
+  - Applied Supabase migrations `20261204134500_phase7_followups_reply_intelligence` and `20261204211000_phase7_execution_logs_retries`: added `OBJECTION` to `ReplyClassification`, `objectionTopic` and `outOfOfficeUntil` on `Conversation`, retry/error columns on `FollowUp` (`attemptCount`, `maxAttempts`, `nextRetryAt`, `lastAttemptAt`, `lastError`), `FollowUpExecution` (`follow_up_executions`), and `OrchestrationRun` (`orchestration_runs`) models + status enums.
+  - Built DB-backed background reply monitor and sequence orchestrator (`server/src/jobs/phase7Scheduler.js`, started in `server.js`) with overlap locking, clean shutdown, startup crash/restart recovery (`recoverSchedulerOnStartup()`), `ENABLE_BACKGROUND_SCHEDULER` / `SCHEDULER_INTERVAL_MS` config, persisted `GET /api/follow-ups/orchestration-status`, `GET /api/follow-ups/executions`, and `POST /api/follow-ups/orchestrate`.
+  - Extended `followups.service.js`, `outreach.service.js`, `leads.service.js`, and `gemini.service.js`: atomic approval transactions across `FollowUp` & `OutreachEmail`, persisted exponential-backoff retry handling (`RETRY_SCHEDULED` / `FAILED` / `SENT` execution logs, cooldown & duplicate guards), `ConversationMessage` history injection (`<CONVERSATION_HISTORY>`) into AI follow-up drafts, and automatic follow-up cancellation on reply, opt-out, or lead transition to `SUPPRESSED`, `UNQUALIFIED`, or `CLOSED`.
+  - Enhanced Gemini reply intelligence (`gemini.service.js`, `conversations.service.js`) to classify `OBJECTION` (extracting `objectionTopic` with consultative drafts) and `OUT_OF_OFFICE` (extracting `outOfOfficeUntil` return dates) while cancelling automatic follow-ups cleanly.
+  - Added `POST /api/conversations/:id/draft-reply` (queues Inbox replies into the Outreach approval queue) and `POST /api/conversations/:id/reschedule-followup` (defers post-OOO follow-ups cleanly for operator approval).
+  - Upgraded `FollowUpsPage.jsx`, `FollowUpDetails.jsx`, `InboxPage.jsx`, `ConversationView.jsx`, `ReplyClassificationBadge.jsx`, and `AgentPage.jsx` with Orchestrator telemetry, retry & execution history panels, `Objection` & OOO badges, and human-gated Inbox-to-Outreach actions.
+- **Important Decisions:**
+  - In-process `setInterval` DB-backed orchestrator provides immediate zero-dependency background monitoring on Supabase PostgreSQL while leaving Redis + BullMQ distributed workers deferred to Phase 8.
+  - Automated orchestration NEVER dispatches unapproved follow-up drafts or sends replies automatically without explicit operator approval.
+- **Known Issues:** Background Gmail reply polling activates automatically once real Google Cloud OAuth credentials (`GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`) are connected per user in `server/.env`.
 
 ---
 
 ## Phase 8 — Autonomous Agent Orchestration & Bounded Autonomy
 
-- **Status:** Pending
-- **Features Completed:** None yet.
-- **Outstanding Tasks:**
-  - Integrate Redis + BullMQ background queues, scheduled tasks, persistent agent memory, retry mechanisms, daily budget/limit enforcement, pause/stop kill-switches, execution logs, and owner escalation notifications.
-- **Important Decisions:** Redis + BullMQ designated for background job execution.
-- **Known Issues:** `redis-cli` / Docker not yet installed on this machine.
+- **Status:** Completed
+- **Features Completed:**
+  - Applied Supabase migration `20261208214800_phase8_autonomous_orchestration`: added `AgentAutonomyMode`, `AgentRunStatus`, `AgentRunTrigger`, `AgentTaskType`, `AgentTaskStatus`, Phase 8 policy/budget/circuit-breaker columns on `AgentConfiguration`, and `AgentRun` (`agent_runs`), `AgentTask` (`agent_tasks`), and `AgentDailyUsage` (`agent_daily_usages`) models.
+  - Built bounded permission & safety engine (`server/src/services/agent/policyEngine.js`) enforcing kill switch (`STOPPED`), `PAUSED` scheduler blocks, timezone-aware `workingHours`, circuit-breaker error streaks (`pauseOnErrorStreak`), lead opt-out/suppression checks, daily budgets, and non-bypassable human approval for external email sending.
+  - Built atomic daily budget & AI token metering (`server/src/services/agent/usageBudget.service.js`, `gemini.service.js` usage capture) enforcing `dailyLeadLimit`, `dailyEmailLimit`, `dailyAiCallLimit`, `dailyActionLimit`, and `dailyTokenBudget`.
+  - Built multi-wave bounded orchestrator (`server/src/services/agent/agentOrchestrator.service.js`) coordinating reply monitoring, company research, ICP lead qualification, optional verified prospect discovery, campaign attachment, and `PENDING_APPROVAL` outreach/follow-up drafting with `idempotencyKey` deduplication, exponential-backoff retries, startup crash recovery (`recoverAgentRunsOnStartup`), and unified `phase7Scheduler.js` ticks.
+  - Added ownership-scoped endpoints under `/api/agent/*`: `/lifecycle`, `/monitor`, `/usage`, `/runs`, `/runs/:runId`, `/runs/:runId/cancel`, `/tasks`, `/tasks/:taskId/retry`, and extended `/config`.
+  - Upgraded `AgentPage.jsx`, `AgentStatusCard.jsx`, `DashboardPage.jsx`, `CampaignDetails.jsx`, `ActivityPage.jsx`, `AppStateContext.jsx`, `mappers.js`, and `workspaceService.js` to replace all simulated placeholders with real-time orchestration telemetry, daily usage meters, task execution & retry tables, and campaign autonomous triggers.
+- **Important Decisions:**
+  - PostgreSQL-backed `AgentRun` / `AgentTask` orchestration with idempotency keys, circuit breakers, and startup recovery fulfills Phase 8 without requiring an external Redis/Docker daemon (`redis-cli` / Docker not installed on workstation).
+  - Unconfigured local Gmail OAuth (`gmailConfigured: false`) safely queues human-gated outreach/follow-up tasks (`AWAITING_APPROVAL`) without attempting fake live Gmail dispatches.
+- **Known Issues:** Background Gmail reply polling and approved email delivery require configuring real Google Cloud OAuth credentials in backend `server/.env`.
 
 ---
 

@@ -1,6 +1,8 @@
 import {
+  attachLeadsToCampaign,
   createCampaign,
   deleteCampaign,
+  generateCampaignOutreachEmails,
   getCampaignById,
   listCampaigns,
   updateCampaign,
@@ -24,6 +26,24 @@ export async function postCampaign(req, res) {
 export async function putCampaign(req, res) {
   const campaign = await updateCampaign(req.user.id, req.params.id, req.validated.body);
   res.status(200).json({ success: true, data: { campaign } });
+}
+
+export async function postAttachCampaignLeads(req, res) {
+  const result = await attachLeadsToCampaign(
+    req.user.id,
+    req.params.id,
+    req.validated.body.leadIds
+  );
+  res.status(200).json({ success: true, data: result });
+}
+
+export async function postGenerateCampaignEmails(req, res) {
+  const result = await generateCampaignOutreachEmails(
+    req.user.id,
+    req.params.id,
+    req.validated.body
+  );
+  res.status(201).json({ success: true, data: result });
 }
 
 export async function removeCampaign(req, res) {

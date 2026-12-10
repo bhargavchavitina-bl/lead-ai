@@ -6,6 +6,7 @@ import { EmptyState } from '../ui/EmptyState.jsx';
 
 const CAMPAIGN_TONE = {
   Active: 'success',
+  'Pending Approval': 'warning',
   Ready: 'cyan',
   Paused: 'warning',
   Draft: 'neutral',

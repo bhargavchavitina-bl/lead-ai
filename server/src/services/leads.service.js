@@ -238,6 +238,29 @@ export async function updateLead(userId, id, data) {
     include: { company: true, campaign: true },
   });
 
+  if (
+    updated.optedOut === true ||
+    ['SUPPRESSED', 'UNQUALIFIED', 'CLOSED'].includes(updated.leadStatus)
+  ) {
+    const reason = updated.optedOut
+      ? 'Lead opted out'
+      : `Lead marked ${updated.leadStatus.toLowerCase()}`;
+    await prisma.followUp.updateMany({
+      where: {
+        userId,
+        leadId: updated.id,
+        status: {
+          in: ['DUE_TODAY', 'UPCOMING', 'PENDING_APPROVAL', 'APPROVED', 'SCHEDULED'],
+        },
+      },
+      data: {
+        status: 'CANCELLED',
+        cancelledReason: reason,
+        nextRetryAt: null,
+      },
+    });
+  }
+
   await recordActivity({
     userId,
     action: 'Lead updated',
@@ -262,4 +285,65 @@ export async function deleteLead(userId, id) {
     entityId: id,
     status: 'WARNING',
   });
+}
+
+/**
+ * Mark a lead as opted-out / suppressed, cancelling active follow-ups and blocking unsent outreach.
+ */
+export async function optOutLeadById(userId, id, reason = 'Operator / recipient opt-out') {
+  const existing = await assertOwnedRecord(prisma.lead, id, userId, 'Lead');
+  const now = new Date();
+
+  const [updatedLead, cancelledFollowUps] = await prisma.$transaction([
+    prisma.lead.update({
+      where: { id: existing.id },
+      data: {
+        optedOut: true,
+        optedOutAt: now,
+        optOutReason: reason || 'Opted out',
+        leadStatus: 'SUPPRESSED',
+        lastActivityAt: now,
+      },
+      include: { company: true, campaign: true },
+    }),
+    prisma.followUp.updateMany({
+      where: {
+        userId,
+        leadId: existing.id,
+        status: { in: ['DUE_TODAY', 'UPCOMING', 'PENDING_APPROVAL', 'APPROVED', 'SCHEDULED'] },
+      },
+      data: {
+        status: 'CANCELLED',
+        cancelledReason: reason || 'Lead opted out / suppressed',
+      },
+    }),
+    prisma.outreachEmail.updateMany({
+      where: {
+        userId,
+        leadId: existing.id,
+        status: { in: ['DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'SCHEDULED'] },
+      },
+      data: {
+        status: 'REJECTED',
+        rejectedAt: now,
+        rejectionReason: 'Lead opted out / suppressed',
+      },
+    }),
+  ]);
+
+  await recordActivity({
+    userId,
+    action: 'Lead opted out',
+    description: `Suppressed ${updatedLead.firstName} ${updatedLead.lastName} and cancelled ${cancelledFollowUps.count} scheduled follow-up(s).`,
+    entityType: 'Lead',
+    entityId: updatedLead.id,
+    status: 'WARNING',
+    agentName: 'Compliance & Suppression Guard',
+    metadata: { reason: reason || 'Opted out', cancelledFollowUps: cancelledFollowUps.count },
+  });
+
+  return {
+    lead: updatedLead,
+    cancelledFollowUpsCount: cancelledFollowUps.count,
+  };
 }

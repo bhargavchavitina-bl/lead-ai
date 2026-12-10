@@ -10,19 +10,31 @@ export const LEAD_STATUSES = [
   'Suppressed',
 ];
 
-export const CAMPAIGN_STATUSES = ['Draft', 'Ready', 'Active', 'Paused', 'Completed'];
+export const CAMPAIGN_STATUSES = [
+  'Draft',
+  'Pending Approval',
+  'Ready',
+  'Active',
+  'Paused',
+  'Completed',
+];
 
 export const OUTREACH_STATUSES = [
   'Draft',
   'Pending Approval',
+  'Approved',
+  'Rejected',
   'Scheduled',
   'Sent',
+  'Bounced',
   'Failed',
 ];
 
 export const REPLY_CLASSIFICATIONS = [
   'Interested',
   'Meeting Request',
+  'Needs More Information',
+  'Objection',
   'Pricing Inquiry',
   'Information Request',
   'Not Interested',
@@ -32,6 +44,8 @@ export const REPLY_CLASSIFICATIONS = [
 ];
 
 export const FOLLOW_UP_STATUSES = [
+  'Pending Approval',
+  'Approved',
   'Due Today',
   'Upcoming',
   'Scheduled',

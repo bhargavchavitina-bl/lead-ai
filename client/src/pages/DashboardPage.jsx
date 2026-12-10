@@ -1,6 +1,8 @@
 import {
+  AlertTriangle,
   CalendarClock,
   CheckCircle2,
+  Clock,
   MailCheck,
   Percent,
   Sparkles,
@@ -39,9 +41,12 @@ export function DashboardPage() {
     followUps,
     activityLogs,
     agentState,
+    agentMonitor,
     derivedMetrics,
     overviewCharts,
     setAgentLifecycle,
+    triggerAgentRun,
+    notify,
   } = useAppState();
 
   const campaignChartData = campaigns.map((c) => ({
@@ -116,6 +121,42 @@ export function DashboardPage() {
         />
       </div>
 
+      {/* Phase 6 Outreach & Delivery Breakdown Strip */}
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <MetricCard
+          title="Pending Approvals"
+          value={derivedMetrics.pendingApprovals ?? 0}
+          trend="Human Gate"
+          comparison={`${derivedMetrics.approvedEmails ?? 0} approved ready`}
+          icon={Clock}
+          accentClass="text-amber-400 bg-amber-500/10 border-amber-500/20"
+        />
+        <MetricCard
+          title="Successful Deliveries"
+          value={derivedMetrics.deliveredEmails ?? derivedMetrics.sentEmails}
+          trend="DB Live"
+          comparison={`${derivedMetrics.deliveryRate}% delivery rate`}
+          icon={MailCheck}
+          accentClass="text-emerald-400 bg-emerald-500/10 border-emerald-500/20"
+        />
+        <MetricCard
+          title="Failed / Bounced"
+          value={(derivedMetrics.failedEmails ?? 0) + (derivedMetrics.bouncedEmails ?? 0)}
+          trend="Gmail Status"
+          comparison={`${derivedMetrics.failedEmails ?? 0} failed · ${derivedMetrics.bouncedEmails ?? 0} bounced`}
+          icon={AlertTriangle}
+          accentClass="text-rose-400 bg-rose-500/10 border-rose-500/20"
+        />
+        <MetricCard
+          title="Follow-ups Scheduled"
+          value={derivedMetrics.scheduledFollowUps ?? 0}
+          trend="DB Live"
+          comparison="active follow-up steps"
+          icon={CalendarClock}
+          accentClass="text-cyan-400 bg-cyan-500/10 border-cyan-500/20"
+        />
+      </div>
+
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <div className="xl:col-span-2">
           <ChartCard
@@ -183,10 +224,16 @@ export function DashboardPage() {
 
         <AgentStatusCard
           agentState={agentState}
+          agentMonitor={agentMonitor}
           onStart={() => setAgentLifecycle('Running')}
           onPause={() => setAgentLifecycle('Paused')}
           onResume={() => setAgentLifecycle('Running')}
           onStop={() => setAgentLifecycle('Stopped')}
+          onRunCycle={() =>
+            triggerAgentRun({ maxTasks: 8 }).catch((err) =>
+              notify('Run Skipped', err.message, 'warning')
+            )
+          }
         />
       </div>
 

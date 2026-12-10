@@ -1,8 +1,11 @@
 import { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   BarChart3,
   CalendarCheck,
+  CalendarClock,
   CheckCircle2,
+  Clock,
   MailCheck,
   Percent,
   Send,
@@ -35,7 +38,8 @@ import { useAppState } from '../context/AppStateContext.jsx';
 const PIE_COLORS = ['#22d3ee', '#3b82f6', '#10b981', '#8b5cf6', '#f59e0b', '#f43f5e', '#64748b'];
 
 export function AnalyticsPage() {
-  const { leads, campaigns, outreachEmails, inboxConversations, overviewCharts } = useAppState();
+  const { leads, campaigns, outreachEmails, inboxConversations, followUps, overviewCharts } =
+    useAppState();
   const [dateRange, setDateRange] = useState('30d');
   const [campaignFilter, setCampaignFilter] = useState('all');
 
@@ -65,9 +69,24 @@ export function AnalyticsPage() {
     const qualified = scopedLeads.filter((l) =>
       ['Qualified', 'Contacted', 'Interested', 'Meeting', 'Closed'].includes(l.status)
     ).length;
-    const sent = scopedEmails.filter((e) => e.status === 'Sent').length;
+    const sent = scopedEmails.filter((e) => e.status === 'Sent' || e.status === 'Bounced').length;
+    const delivered = scopedEmails.filter(
+      (e) => e.status === 'Sent' && e.deliveryStatus !== 'BOUNCED'
+    ).length;
+    const bounced = scopedEmails.filter(
+      (e) => e.status === 'Bounced' || e.deliveryStatus === 'BOUNCED'
+    ).length;
+    const pendingApprovals = scopedEmails.filter((e) => e.status === 'Pending Approval').length;
     const failed = scopedEmails.filter((e) => e.status === 'Failed').length;
-    const deliveryRate = sent + failed > 0 ? Math.round((sent / (sent + failed)) * 100) : 100;
+    const scheduledFollowUps = (
+      campaignFilter === 'all'
+        ? followUps
+        : followUps.filter((f) => f.campaignId === campaignFilter)
+    ).filter((f) =>
+      ['Pending Approval', 'Approved', 'Due Today', 'Upcoming', 'Scheduled'].includes(f.status)
+    ).length;
+    const attempts = delivered + bounced + failed;
+    const deliveryRate = attempts > 0 ? Math.round((delivered / attempts) * 100) : 100;
     const replies = scopedReplies.length;
     const replyRate = sent > 0 ? Math.min(100, Math.round((replies / sent) * 100)) : 0;
     const interested = scopedReplies.filter((c) =>
@@ -81,13 +100,20 @@ export function AnalyticsPage() {
       discovered,
       qualified,
       sent,
+      delivered,
+      bounced,
+      failed,
+      pendingApprovals,
+      scheduledFollowUps,
       deliveryRate,
+      replies,
       replyRate,
+      interested,
       interestedRate,
       meetings,
       conversionRate,
     };
-  }, [scopedLeads, scopedEmails, scopedReplies]);
+  }, [scopedLeads, scopedEmails, scopedReplies, followUps, campaignFilter]);
 
   const seriesData = useMemo(() => {
     const base = overviewCharts.timeline || [];
@@ -179,33 +205,49 @@ export function AnalyticsPage() {
           title="Emails Sent"
           value={metrics.sent}
           trend="DB"
-          comparison="logged sends"
+          comparison={`${metrics.delivered} delivered`}
           icon={Send}
           accentClass="text-blue-400 bg-blue-500/10 border-blue-500/20"
+        />
+        <MetricCard
+          title="Pending Approvals"
+          value={metrics.pendingApprovals}
+          trend="Queue"
+          comparison="awaiting operator sign-off"
+          icon={Clock}
+          accentClass="text-amber-400 bg-amber-500/10 border-amber-500/20"
         />
         <MetricCard
           title="Delivery Rate"
           value={`${metrics.deliveryRate}%`}
           trend="DB"
-          comparison="sent vs failed"
+          comparison={`${metrics.failed} failed · ${metrics.bounced} bounced`}
           icon={MailCheck}
           accentClass="text-emerald-400 bg-emerald-500/10 border-emerald-500/20"
         />
         <MetricCard
-          title="Reply Rate"
-          value={`${metrics.replyRate}%`}
-          trend="DB"
-          comparison="replies vs sent"
+          title="Replies Received"
+          value={metrics.replies}
+          trend={`${metrics.replyRate}% rate`}
+          comparison={`${metrics.interested} interested (${metrics.interestedRate}%)`}
           icon={Percent}
           accentClass="text-violet-400 bg-violet-500/10 border-violet-500/20"
         />
         <MetricCard
-          title="Interested Reply Rate"
-          value={`${metrics.interestedRate}%`}
+          title="Follow-ups Scheduled"
+          value={metrics.scheduledFollowUps}
           trend="DB"
-          comparison="positive intent"
-          icon={Sparkles}
-          accentClass="text-amber-400 bg-amber-500/10 border-amber-500/20"
+          comparison="active follow-up sequence"
+          icon={CalendarClock}
+          accentClass="text-cyan-400 bg-cyan-500/10 border-cyan-500/20"
+        />
+        <MetricCard
+          title="Failed / Bounced"
+          value={metrics.failed + metrics.bounced}
+          trend="Errors"
+          comparison={`${metrics.failed} failed · ${metrics.bounced} bounced`}
+          icon={AlertTriangle}
+          accentClass="text-rose-400 bg-rose-500/10 border-rose-500/20"
         />
         <MetricCard
           title="Meetings"

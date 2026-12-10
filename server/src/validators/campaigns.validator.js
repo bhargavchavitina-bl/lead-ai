@@ -1,6 +1,13 @@
 import { z } from 'zod';
 
-export const campaignStatusEnum = z.enum(['DRAFT', 'READY', 'ACTIVE', 'PAUSED', 'COMPLETED']);
+export const campaignStatusEnum = z.enum([
+  'DRAFT',
+  'PENDING_APPROVAL',
+  'READY',
+  'ACTIVE',
+  'PAUSED',
+  'COMPLETED',
+]);
 
 export const createCampaignSchema = z.object({
   name: z.string().trim().min(2, 'Campaign name is required.').max(140),
@@ -18,3 +25,13 @@ export const createCampaignSchema = z.object({
 });
 
 export const updateCampaignSchema = createCampaignSchema.partial();
+
+export const attachCampaignLeadsSchema = z.object({
+  leadIds: z.array(z.string().trim().min(1)).min(1).max(100),
+});
+
+export const generateCampaignEmailsSchema = z.object({
+  leadIds: z.array(z.string().trim().min(1)).max(50).optional(),
+  regenerateExisting: z.boolean().optional().default(false),
+  limit: z.coerce.number().int().min(1).max(50).optional().default(25),
+});

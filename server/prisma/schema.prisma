@@ -34,6 +34,7 @@ enum LeadStatus {
 
 enum CampaignStatus {
   DRAFT
+  PENDING_APPROVAL
   READY
   ACTIVE
   PAUSED
@@ -43,17 +44,63 @@ enum CampaignStatus {
 enum OutreachStatus {
   DRAFT
   PENDING_APPROVAL
+  APPROVED
+  REJECTED
   SCHEDULED
   SENT
+  BOUNCED
   FAILED
+}
+
+enum OutreachEmailType {
+  INITIAL
+  FOLLOW_UP
+}
+
+enum DeliveryStatus {
+  PENDING
+  SENT
+  DELIVERED
+  BOUNCED
+  FAILED
+}
+
+enum GmailConnectionStatus {
+  DISCONNECTED
+  CONNECTED
+  EXPIRED
+  ERROR
 }
 
 enum FollowUpStatus {
   DUE_TODAY
   UPCOMING
+  PENDING_APPROVAL
+  APPROVED
   SCHEDULED
   COMPLETED
   CANCELLED
+}
+
+enum FollowUpExecutionStatus {
+  SENT
+  RETRY_SCHEDULED
+  FAILED
+  CANCELLED
+  SKIPPED
+}
+
+enum OrchestrationTriggerType {
+  BACKGROUND
+  MANUAL
+  STARTUP_RECOVERY
+}
+
+enum OrchestrationRunStatus {
+  RUNNING
+  COMPLETED
+  INTERRUPTED
+  FAILED
 }
 
 enum ReplyClassification {
@@ -61,6 +108,8 @@ enum ReplyClassification {
   MEETING_REQUEST
   PRICING_INQUIRY
   INFORMATION_REQUEST
+  NEEDS_MORE_INFO
+  OBJECTION
   NOT_INTERESTED
   UNSUBSCRIBE
   OUT_OF_OFFICE
@@ -139,6 +188,57 @@ enum LeadPriority {
   LOW_PRIORITY
 }
 
+enum AgentAutonomyMode {
+  AUTONOMOUS
+  APPROVAL_REQUIRED
+  DRAFT_ONLY
+  MANUAL_ONLY
+  DISABLED
+}
+
+enum AgentRunStatus {
+  QUEUED
+  RUNNING
+  AWAITING_APPROVAL
+  COMPLETED
+  PAUSED
+  CANCELLED
+  FAILED
+  INTERRUPTED
+}
+
+enum AgentRunTrigger {
+  MANUAL
+  SCHEDULER
+  CAMPAIGN
+  STARTUP_RECOVERY
+}
+
+enum AgentTaskType {
+  DISCOVER_PROSPECTS
+  SAVE_PROSPECT
+  RESEARCH_COMPANY
+  QUALIFY_LEAD
+  ATTACH_TO_CAMPAIGN
+  GENERATE_OUTREACH
+  SEND_APPROVED_OUTREACH
+  SCHEDULE_FOLLOWUP
+  SEND_APPROVED_FOLLOWUP
+  SYNC_REPLIES
+  CLASSIFY_REPLY
+}
+
+enum AgentTaskStatus {
+  PENDING
+  RUNNING
+  AWAITING_APPROVAL
+  COMPLETED
+  RETRY_SCHEDULED
+  SKIPPED
+  CANCELLED
+  FAILED
+}
+
 model User {
   id           String   @id @default(cuid())
   name         String
@@ -166,6 +266,12 @@ model User {
   discoveryJobs       DiscoveryJob[]
   discoveredProspects DiscoveredProspect[]
   leadQualifications  LeadQualification[]
+  gmailConnection     GmailConnection?
+  followUpExecutions  FollowUpExecution[]
+  orchestrationRuns   OrchestrationRun[]
+  agentRuns           AgentRun[]
+  agentTasks          AgentTask[]
+  agentDailyUsages    AgentDailyUsage[]
 
   @@map("users")
 }
@@ -223,6 +329,9 @@ model Lead {
   qualificationExplanation String?
   priorityLevel            LeadPriority        @default(LOW_PRIORITY)
   lastQualifiedAt          DateTime?
+  optedOut                 Boolean             @default(false)
+  optedOutAt               DateTime?
+  optOutReason             String?
   lastActivityAt           DateTime            @default(now())
   createdAt                DateTime            @default(now())
   updatedAt                DateTime            @updatedAt
@@ -241,6 +350,7 @@ model Lead {
   @@index([userId, leadStatus])
   @@index([userId, qualificationStatus])
   @@index([userId, priorityLevel])
+  @@index([userId, optedOut])
   @@index([companyId])
   @@index([campaignId])
   @@map("leads")
@@ -269,6 +379,8 @@ model Campaign {
   outreachEmails OutreachEmail[]
   followUps      FollowUp[]
   conversations  Conversation[]
+  agentRuns      AgentRun[]
+  agentTasks     AgentTask[]
 
   @@index([userId])
   @@index([userId, status])
@@ -276,67 +388,151 @@ model Campaign {
 }
 
 model OutreachEmail {
-  id             String         @id @default(cuid())
-  userId         String
-  campaignId     String?
-  leadId         String
-  subject        String
-  body           String
-  recipientEmail String
-  status         OutreachStatus @default(DRAFT)
-  scheduledAt    DateTime?
-  sentAt         DateTime?
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  id                String            @id @default(cuid())
+  userId            String
+  campaignId        String?
+  leadId            String
+  followUpId        String?
+  emailType         OutreachEmailType @default(INITIAL)
+  subject           String
+  body              String
+  recipientEmail    String
+  status            OutreachStatus    @default(DRAFT)
+  deliveryStatus    DeliveryStatus    @default(PENDING)
+  aiGenerated       Boolean           @default(false)
+  verifiedFactsUsed Json?
+  assumptionsUsed   String[]          @default([])
+  modelUsed         String?
+  approvedById      String?
+  approvedByName    String?
+  approvedAt        DateTime?
+  rejectedAt        DateTime?
+  rejectionReason   String?
+  gmailMessageId    String?           @unique
+  gmailThreadId     String?
+  idempotencyKey    String?           @unique
+  sendAttempts      Int               @default(0)
+  errorMessage      String?
+  scheduledAt       DateTime?
+  sentAt            DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
 
   user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   campaign Campaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
   lead     Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  followUp FollowUp? @relation(fields: [followUpId], references: [id], onDelete: SetNull)
 
   @@index([userId])
   @@index([userId, status])
   @@index([leadId])
   @@index([campaignId])
+  @@index([followUpId])
+  @@index([gmailThreadId])
   @@map("outreach_emails")
 }
 
 model FollowUp {
-  id             String         @id @default(cuid())
-  userId         String
-  leadId         String
-  campaignId     String?
-  sequenceNumber Int            @default(1)
-  scheduledAt    DateTime
-  status         FollowUpStatus @default(SCHEDULED)
-  subject        String?
-  message        String
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  id              String         @id @default(cuid())
+  userId          String
+  leadId          String
+  campaignId      String?
+  sequenceNumber  Int            @default(1)
+  intervalDays    Int            @default(3)
+  scheduledAt     DateTime
+  status          FollowUpStatus @default(SCHEDULED)
+  subject         String?
+  message         String
+  aiGenerated     Boolean        @default(false)
+  approvedById    String?
+  approvedAt      DateTime?
+  sentAt          DateTime?
+  cancelledReason String?
+  attemptCount    Int            @default(0)
+  maxAttempts     Int            @default(3)
+  nextRetryAt     DateTime?
+  lastAttemptAt   DateTime?
+  lastError       String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
 
-  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  lead     Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
-  campaign Campaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  user           User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lead           Lead                @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  campaign       Campaign?           @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  outreachEmails OutreachEmail[]
+  executions     FollowUpExecution[]
 
   @@index([userId])
   @@index([userId, status])
+  @@index([userId, status, scheduledAt])
+  @@index([userId, status, nextRetryAt])
   @@index([leadId])
   @@index([campaignId])
   @@map("follow_ups")
 }
 
+model FollowUpExecution {
+  id              String                  @id @default(cuid())
+  userId          String
+  followUpId      String
+  outreachEmailId String?
+  status          FollowUpExecutionStatus
+  attemptNumber   Int                     @default(1)
+  errorCode       String?
+  errorMessage    String?
+  metadata        Json?
+  executedAt      DateTime                @default(now())
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  followUp FollowUp @relation(fields: [followUpId], references: [id], onDelete: Cascade)
+
+  @@index([userId, executedAt])
+  @@index([followUpId, executedAt])
+  @@map("follow_up_executions")
+}
+
+model OrchestrationRun {
+  id             String                   @id @default(cuid())
+  userId         String?
+  triggerType    OrchestrationTriggerType @default(BACKGROUND)
+  status         OrchestrationRunStatus   @default(RUNNING)
+  syncedReplies  Int                      @default(0)
+  refreshedDue   Int                      @default(0)
+  scheduledDrafts Int                     @default(0)
+  dispatchedSent Int                      @default(0)
+  retryScheduled Int                      @default(0)
+  errorCount     Int                      @default(0)
+  errorsJson     Json?
+  startedAt      DateTime                 @default(now())
+  completedAt    DateTime?
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, startedAt])
+  @@index([status, startedAt])
+  @@map("orchestration_runs")
+}
+
 model Conversation {
-  id             String              @id @default(cuid())
-  userId         String
-  leadId         String
-  campaignId     String?
-  subject        String
-  classification ReplyClassification @default(UNCLEAR)
-  status         ConversationStatus  @default(OPEN)
-  unread         Boolean             @default(true)
-  suggestedReply String?
-  lastMessageAt  DateTime            @default(now())
-  createdAt      DateTime            @default(now())
-  updatedAt      DateTime            @updatedAt
+  id                  String              @id @default(cuid())
+  userId              String
+  leadId              String
+  campaignId          String?
+  gmailThreadId       String?             @unique
+  subject             String
+  classification      ReplyClassification @default(UNCLEAR)
+  status              ConversationStatus  @default(OPEN)
+  unread              Boolean             @default(true)
+  suggestedReply      String?
+  suggestedNextAction String?
+  aiConfidence        Int?
+  aiRationale         String?
+  objectionTopic      String?
+  outOfOfficeUntil    DateTime?
+  classifiedAt        DateTime?
+  lastMessageAt       DateTime            @default(now())
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
 
   user     User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
   lead     Lead                  @relation(fields: [leadId], references: [id], onDelete: Cascade)
@@ -352,10 +548,12 @@ model Conversation {
 model ConversationMessage {
   id             String     @id @default(cuid())
   conversationId String
+  gmailMessageId String?    @unique
   senderType     SenderType
   senderName     String?
   subject        String?
   body           String
+  isBounce       Boolean    @default(false)
   sentAt         DateTime   @default(now())
   createdAt      DateTime   @default(now())
 
@@ -384,34 +582,144 @@ model ActivityLog {
 }
 
 model AgentConfiguration {
-  id                      String      @id @default(cuid())
-  userId                  String      @unique
-  agentName               String      @default("Atlas B2B Scout v1")
-  status                  AgentStatus @default(PAUSED)
-  goal                    String
-  targetIndustry          String
-  targetCountry           String
-  companySize             String
-  targetCustomerProfile   String
-  servicesOffered         String
-  targetLeadCount         Int         @default(25)
-  researchAutonomy        String      @default("Autonomous (Manual Trigger)")
-  qualificationAutonomy   String      @default("Autonomous (Manual Trigger)")
-  emailGenerationAutonomy String      @default("Autonomous (Manual Trigger)")
-  emailSendingApproval    String      @default("Require Human Approval")
-  followUpAutonomy        String      @default("Require Human Approval")
-  replyHandlingAutonomy   String      @default("Classify & Draft Only")
-  dailyLeadLimit          Int         @default(30)
-  dailyEmailLimit         Int         @default(25)
-  maximumFollowUps        Int         @default(3)
-  minimumLeadScore        Int         @default(75)
-  workingHours            Json
-  createdAt               DateTime    @default(now())
-  updatedAt               DateTime    @updatedAt
+  id                          String            @id @default(cuid())
+  userId                      String            @unique
+  agentName                   String            @default("Atlas B2B Scout v1")
+  status                      AgentStatus       @default(PAUSED)
+  autonomyLevel               AgentAutonomyMode @default(APPROVAL_REQUIRED)
+  goal                        String
+  targetIndustry              String
+  targetCountry               String
+  companySize                 String
+  targetCustomerProfile       String
+  servicesOffered             String
+  targetLeadCount             Int               @default(25)
+  researchAutonomy            String            @default("Autonomous (Manual Trigger)")
+  qualificationAutonomy       String            @default("Autonomous (Manual Trigger)")
+  emailGenerationAutonomy     String            @default("Autonomous (Manual Trigger)")
+  emailSendingApproval        String            @default("Require Human Approval")
+  followUpAutonomy            String            @default("Require Human Approval")
+  replyHandlingAutonomy       String            @default("Classify & Draft Only")
+  dailyLeadLimit              Int               @default(30)
+  dailyEmailLimit             Int               @default(25)
+  dailyAiCallLimit            Int               @default(40)
+  dailyActionLimit            Int               @default(60)
+  dailyTokenBudget            Int               @default(150000)
+  autoResearchEnabled         Boolean           @default(true)
+  autoQualifyEnabled          Boolean           @default(true)
+  autoCampaignAssign          Boolean           @default(false)
+  autoGenerateOutreach        Boolean           @default(true)
+  autoSendApprovedOnly        Boolean           @default(true)
+  requireHumanApprovalForSend Boolean           @default(true)
+  maxRetryAttempts            Int               @default(3)
+  pauseOnErrorStreak          Int               @default(5)
+  consecutiveErrors           Int               @default(0)
+  lastRunAt                   DateTime?
+  maximumFollowUps            Int               @default(3)
+  minimumLeadScore            Int               @default(75)
+  workingHours                Json
+  createdAt                   DateTime          @default(now())
+  updatedAt                   DateTime          @updatedAt
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  agentRuns AgentRun[]
+
+  @@map("agent_configurations")
+}
+
+model AgentRun {
+  id                    String          @id @default(cuid())
+  userId                String
+  campaignId            String?
+  agentConfigId         String?
+  triggerType           AgentRunTrigger @default(MANUAL)
+  status                AgentRunStatus  @default(QUEUED)
+  dryRun                Boolean         @default(false)
+  goalSummary           String
+  stageMessage          String?
+  progressPct           Int             @default(0)
+  totalTasks            Int             @default(0)
+  completedTasks        Int             @default(0)
+  failedTasks           Int             @default(0)
+  skippedTasks          Int             @default(0)
+  awaitingApprovalTasks Int             @default(0)
+  aiCallsUsed           Int             @default(0)
+  estimatedTokensUsed   Int             @default(0)
+  budgetSnapshotJson    Json?
+  errorSummary          String?
+  startedAt             DateTime        @default(now())
+  completedAt           DateTime?
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+
+  user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  campaign    Campaign?           @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  agentConfig AgentConfiguration? @relation(fields: [agentConfigId], references: [id], onDelete: SetNull)
+  tasks       AgentTask[]
+
+  @@index([userId, createdAt])
+  @@index([userId, status])
+  @@index([campaignId])
+  @@map("agent_runs")
+}
+
+model AgentTask {
+  id               String          @id @default(cuid())
+  userId           String
+  runId            String
+  campaignId       String?
+  taskType         AgentTaskType
+  status           AgentTaskStatus @default(PENDING)
+  priority         Int             @default(50)
+  idempotencyKey   String
+  targetEntityType String?
+  targetEntityId   String?
+  inputJson        Json?
+  outputJson       Json?
+  decisionReason   String?
+  requiresApproval Boolean         @default(false)
+  approvalGranted  Boolean         @default(false)
+  attemptCount     Int             @default(0)
+  maxAttempts      Int             @default(3)
+  nextRetryAt      DateTime?
+  startedAt        DateTime?
+  completedAt      DateTime?
+  errorCode        String?
+  errorMessage     String?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  run      AgentRun  @relation(fields: [runId], references: [id], onDelete: Cascade)
+  campaign Campaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, status, nextRetryAt])
+  @@index([runId, createdAt])
+  @@index([campaignId])
+  @@map("agent_tasks")
+}
+
+model AgentDailyUsage {
+  id              String   @id @default(cuid())
+  userId          String
+  usageDate       String
+  leadsDiscovered Int      @default(0)
+  researchJobsRun Int      @default(0)
+  leadsQualified  Int      @default(0)
+  outreachGenerated Int    @default(0)
+  emailsSent      Int      @default(0)
+  aiCallsUsed     Int      @default(0)
+  estimatedTokens Int      @default(0)
+  actionsExecuted Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@map("agent_configurations")
+  @@unique([userId, usageDate])
+  @@index([userId, usageDate])
+  @@map("agent_daily_usages")
 }
 
 model IcpProfile {
@@ -625,4 +933,27 @@ model LeadQualification {
   @@index([leadId, createdAt])
   @@index([userId, priorityLevel])
   @@map("lead_qualifications")
+}
+
+model GmailConnection {
+  id                    String                @id @default(cuid())
+  userId                String                @unique
+  email                 String?
+  encryptedAccessToken  String?
+  encryptedRefreshToken String?
+  tokenExpiresAt        DateTime?
+  scope                 String?
+  status                GmailConnectionStatus @default(DISCONNECTED)
+  oauthState            String?
+  oauthStateExpiresAt   DateTime?
+  lastSyncedAt          DateTime?
+  lastHistoryId         String?
+  lastError             String?
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([oauthState])
+  @@map("gmail_connections")
 }

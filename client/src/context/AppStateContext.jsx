@@ -8,6 +8,7 @@ import {
   dashboardService,
   discoveryService,
   followUpsService,
+  gmailService,
   icpService,
   leadsService,
   outreachService,
@@ -51,18 +52,30 @@ const DEFAULT_AGENT_STATE = {
     targetLeadCount: 25,
   },
   autonomyConfig: {
+    autonomyLevel: 'APPROVAL_REQUIRED',
     researchAutonomy: 'Autonomous (Manual Trigger)',
     qualificationAutonomy: 'Autonomous (Manual Trigger)',
     emailGenerationAutonomy: 'Autonomous (Manual Trigger)',
     emailSendingApproval: 'Require Human Approval',
     followUpAutonomy: 'Require Human Approval',
     replyHandlingAutonomy: 'Classify & Draft Only',
+    autoResearchEnabled: true,
+    autoQualifyEnabled: true,
+    autoCampaignAssign: false,
+    autoGenerateOutreach: true,
+    autoSendApprovedOnly: true,
+    requireHumanApprovalForSend: true,
   },
   limitsConfig: {
     dailyLeadLimit: 30,
     dailyEmailLimit: 25,
+    dailyAiCallLimit: 40,
+    dailyActionLimit: 60,
+    dailyTokenBudget: 150000,
     maxFollowUps: 3,
     minLeadScore: 75,
+    maxRetryAttempts: 3,
+    pauseOnErrorStreak: 5,
     workingHoursStart: '08:00',
     workingHoursEnd: '18:00',
   },
@@ -73,7 +86,12 @@ const EMPTY_METRICS = {
   totalLeads: 0,
   qualifiedLeads: 0,
   sentEmails: 0,
+  deliveredEmails: 0,
+  bouncedEmails: 0,
   failedEmails: 0,
+  pendingApprovals: 0,
+  approvedEmails: 0,
+  scheduledFollowUps: 0,
   deliveryRate: 100,
   totalReplies: 0,
   replyRate: 0,
@@ -103,6 +121,17 @@ export function AppStateProvider({ children }) {
   const [activeResearchJobs, setActiveResearchJobs] = useState({});
   const [discoveryJobs, setDiscoveryJobs] = useState([]);
   const [activeDiscoveryJob, setActiveDiscoveryJob] = useState(null);
+  const [gmailStatus, setGmailStatus] = useState({
+    configured: false,
+    connected: false,
+    status: 'DISCONNECTED',
+    email: null,
+    redirectUri: '',
+    lastSyncedAt: null,
+    lastError: null,
+  });
+  const [orchestrationStatus, setOrchestrationStatus] = useState(null);
+  const [agentMonitor, setAgentMonitor] = useState(null);
   const pollTimersRef = useRef(new Set());
   const [derivedMetrics, setDerivedMetrics] = useState(EMPTY_METRICS);
   const [overviewCharts, setOverviewCharts] = useState({
@@ -152,12 +181,18 @@ export function AppStateProvider({ children }) {
         conversationItems,
         activityRes,
         reportsRes,
+        gmailRes,
+        orchRes,
+        monitorRes,
       ] = await Promise.all([
         outreachService.list(),
         followUpsService.list(),
         conversationsService.list(),
         activityService.list({ limit: 100 }),
         researchService.listReports({ limit: 50 }),
+        gmailService.getStatus().catch(() => null),
+        followUpsService.getOrchestrationStatus().catch(() => null),
+        agentService.getMonitor().catch(() => null),
       ]);
 
       setDerivedMetrics(overview.metrics || EMPTY_METRICS);
@@ -176,6 +211,9 @@ export function AppStateProvider({ children }) {
       setIcpProfile(icpRes || null);
       setResearchReports(reportsRes?.items || []);
       setDiscoveryJobs(discoveryRes?.items || []);
+      if (gmailRes) setGmailStatus(gmailRes);
+      if (orchRes) setOrchestrationStatus(orchRes);
+      if (monitorRes) setAgentMonitor(monitorRes);
 
       if (overview.agentConfig) {
         const mappedAgent = mapAgentConfigFromApi(overview.agentConfig, overview.metrics);
@@ -213,6 +251,7 @@ export function AppStateProvider({ children }) {
       setDiscoveryJobs([]);
       setActiveDiscoveryJob(null);
       setAgentState(DEFAULT_AGENT_STATE);
+      setAgentMonitor(null);
       setDerivedMetrics(EMPTY_METRICS);
       setLoadError(null);
     }
@@ -226,20 +265,96 @@ export function AppStateProvider({ children }) {
     };
   }, []);
 
-  // --- Agent configuration ---
+  // Bounded live monitor polling when agent is actively running
+  useEffect(() => {
+    if (!isAuthenticated) return undefined;
+    const isActive =
+      Boolean(agentMonitor?.activeRun) || agentState.status === 'Running';
+    if (!isActive) return undefined;
+
+    const intervalMs = agentMonitor?.activeRun ? 5000 : 15000;
+    const timer = setInterval(() => {
+      agentService
+        .getMonitor()
+        .then((data) => {
+          if (data) setAgentMonitor(data);
+        })
+        .catch(() => {});
+    }, intervalMs);
+    return () => clearInterval(timer);
+  }, [isAuthenticated, agentMonitor?.activeRun, agentState.status]);
+
+  // --- Agent configuration & Phase 8 orchestration ---
   const setAgentLifecycle = useCallback(
     async (nextStatusLabel) => {
       try {
-        await agentService.updateConfig({ status: toApiAgentStatus(nextStatusLabel) });
+        const actionMap = {
+          Running: 'START',
+          Paused: 'PAUSE',
+          Stopped: 'STOP',
+          Idle: 'IDLE',
+        };
+        await agentService.lifecycle(actionMap[nextStatusLabel] || 'PAUSE');
         await refreshAll({ silent: true });
         notify(
           `Agent ${nextStatusLabel}`,
-          'Agent status persisted in PostgreSQL.',
+          'Agent lifecycle state persisted in PostgreSQL.',
           nextStatusLabel === 'Running' ? 'success' : 'info'
         );
       } catch (err) {
         notify('Update Failed', err.message, 'warning');
       }
+    },
+    [notify, refreshAll]
+  );
+
+  const resetAgentErrors = useCallback(async () => {
+    try {
+      await agentService.lifecycle('RESET_ERRORS');
+      await refreshAll({ silent: true });
+      notify('Circuit Breaker Reset', 'Agent consecutive error streak reset to 0.', 'success');
+    } catch (err) {
+      notify('Reset Failed', err.message, 'warning');
+    }
+  }, [notify, refreshAll]);
+
+  const triggerAgentRun = useCallback(
+    async (payload = {}) => {
+      const res = await agentService.triggerRun(payload);
+      await refreshAll({ silent: true });
+      const run = res?.run;
+      if (run) {
+        notify(
+          payload.dryRun ? 'Autonomous Dry Run Complete' : 'Autonomous Agent Run Complete',
+          `${run.completedTasks} completed, ${run.awaitingApprovalTasks} awaiting approval, ${run.skippedTasks} skipped.`,
+          run.failedTasks > 0 ? 'warning' : 'success'
+        );
+      }
+      return res;
+    },
+    [notify, refreshAll]
+  );
+
+  const cancelAgentRun = useCallback(
+    async (runId) => {
+      const run = await agentService.cancelRun(runId);
+      await refreshAll({ silent: true });
+      notify('Agent Run Cancelled', 'Active run and pending tasks cancelled.', 'info');
+      return run;
+    },
+    [notify, refreshAll]
+  );
+
+  const retryAgentTask = useCallback(
+    async (taskId) => {
+      const res = await agentService.retryTask(taskId);
+      await refreshAll({ silent: true });
+      notify(
+        'Agent Task Retried',
+        `Task status: ${res?.status || res?.task?.status || 'updated'}.`,
+        res?.status === 'FAILED' ? 'warning' : 'success'
+      );
+      return res;
     },
     [notify, refreshAll]
   );
@@ -261,18 +376,29 @@ export function AppStateProvider({ children }) {
               }
             : sectionKey === 'autonomyConfig'
               ? {
+                  autonomyLevel: values.autonomyLevel,
                   researchAutonomy: values.researchAutonomy,
                   qualificationAutonomy: values.qualificationAutonomy,
                   emailGenerationAutonomy: values.emailGenerationAutonomy,
                   emailSendingApproval: values.emailSendingApproval,
                   followUpAutonomy: values.followUpAutonomy,
                   replyHandlingAutonomy: values.replyHandlingAutonomy,
+                  autoResearchEnabled: Boolean(values.autoResearchEnabled),
+                  autoQualifyEnabled: Boolean(values.autoQualifyEnabled),
+                  autoCampaignAssign: Boolean(values.autoCampaignAssign),
+                  autoGenerateOutreach: Boolean(values.autoGenerateOutreach),
+                  requireHumanApprovalForSend: Boolean(values.requireHumanApprovalForSend),
                 }
               : {
                   dailyLeadLimit: Number(values.dailyLeadLimit),
                   dailyEmailLimit: Number(values.dailyEmailLimit),
+                  dailyAiCallLimit: Number(values.dailyAiCallLimit),
+                  dailyActionLimit: Number(values.dailyActionLimit),
+                  dailyTokenBudget: Number(values.dailyTokenBudget),
                   maximumFollowUps: Number(values.maxFollowUps),
                   minimumLeadScore: Number(values.minLeadScore),
+                  maxRetryAttempts: Number(values.maxRetryAttempts),
+                  pauseOnErrorStreak: Number(values.pauseOnErrorStreak),
                   workingHours: {
                     start: values.workingHoursStart || '08:00',
                     end: values.workingHoursEnd || '18:00',
@@ -489,7 +615,46 @@ export function AppStateProvider({ children }) {
     [notify, refreshAll]
   );
 
-  // --- Outreach ---
+  // --- Campaigns CRUD & Outreach Prep ---
+  const attachCampaignLeads = useCallback(
+    async (campaignId, leadIds) => {
+      const result = await campaignsService.attachLeads(campaignId, leadIds);
+      await refreshAll({ silent: true });
+      notify(
+        'Leads Assigned',
+        `Attached ${result.attachedCount} lead(s) to campaign.`,
+        'success'
+      );
+      return result;
+    },
+    [notify, refreshAll]
+  );
+
+  const generateCampaignEmails = useCallback(
+    async (campaignId, payload = {}) => {
+      const result = await campaignsService.generateEmails(campaignId, payload);
+      await refreshAll({ silent: true });
+      notify(
+        'AI Campaign Drafts Generated',
+        `Created ${result.generated?.length || 0} personalized draft(s) pending approval.`,
+        'success'
+      );
+      return result;
+    },
+    [notify, refreshAll]
+  );
+
+  // --- Outreach AI, Approval & Gmail Sending ---
+  const generateOutreachEmail = useCallback(
+    async (payload) => {
+      const created = await outreachService.generate(payload);
+      await refreshAll({ silent: true });
+      notify('AI Draft Generated', 'Personalized draft queued for human approval.', 'success');
+      return mapOutreachFromApi(created);
+    },
+    [notify, refreshAll]
+  );
+
   const updateOutreachEmail = useCallback(
     async (id, updates) => {
       try {
@@ -502,12 +667,43 @@ export function AppStateProvider({ children }) {
         await refreshAll({ silent: true });
       } catch (err) {
         notify('Outreach Update Failed', err.message, 'warning');
+        throw err;
       }
     },
     [notify, refreshAll]
   );
 
-  // --- Conversations ---
+  const approveOutreachEmail = useCallback(
+    async (id, payload = {}) => {
+      const updated = await outreachService.approve(id, payload);
+      await refreshAll({ silent: true });
+      notify('Email Approved', 'Approved and ready for explicit Gmail dispatch.', 'success');
+      return mapOutreachFromApi(updated);
+    },
+    [notify, refreshAll]
+  );
+
+  const rejectOutreachEmail = useCallback(
+    async (id, reason = null) => {
+      const updated = await outreachService.reject(id, reason);
+      await refreshAll({ silent: true });
+      notify('Email Rejected', 'Moved to Rejected status.', 'info');
+      return mapOutreachFromApi(updated);
+    },
+    [notify, refreshAll]
+  );
+
+  const sendOutreachEmail = useCallback(
+    async (id) => {
+      const sent = await outreachService.send(id);
+      await refreshAll({ silent: true });
+      notify('Email Sent via Gmail', `Sent to ${sent.recipientEmail}.`, 'success');
+      return mapOutreachFromApi(sent);
+    },
+    [notify, refreshAll]
+  );
+
+  // --- Conversations & Reply Intelligence ---
   const toggleConversationRead = useCallback(
     async (id, unread) => {
       try {
@@ -542,24 +738,150 @@ export function AppStateProvider({ children }) {
       try {
         await conversationsService.sendMessage(id, { body });
         await refreshAll({ silent: true });
-        notify('Reply Saved', 'Message stored in database (Gmail sending arrives in Phase 6).', 'success');
+        notify('Note Saved', 'Draft response logged to conversation history.', 'success');
       } catch (err) {
-        notify('Send Failed', err.message, 'warning');
+        notify('Save Failed', err.message, 'warning');
       }
     },
     [notify, refreshAll]
   );
 
-  // --- Follow-ups CRUD ---
+  const ingestInboxReply = useCallback(
+    async (payload) => {
+      const result = await conversationsService.ingestReply(payload);
+      await refreshAll({ silent: true });
+      notify(
+        'Reply Classified',
+        `Classified as ${result.conversation?.classification || 'UNCLEAR'}.`,
+        'success'
+      );
+      return result;
+    },
+    [notify, refreshAll]
+  );
+
+  const reclassifyConversation = useCallback(
+    async (id) => {
+      const conv = await conversationsService.classify(id);
+      await refreshAll({ silent: true });
+      notify('Classification Updated', `Classified as ${conv.classification}.`, 'success');
+      return mapConversationFromApi(conv);
+    },
+    [notify, refreshAll]
+  );
+
+  const syncGmailReplies = useCallback(async () => {
+    const res = await conversationsService.syncGmail();
+    await refreshAll({ silent: true });
+    notify(
+      'Gmail Sync Complete',
+      `Synced ${res.syncedCount || 0} new message(s), ${res.bounceCount || 0} bounce(s).`,
+      'success'
+    );
+    return res;
+  }, [notify, refreshAll]);
+
+  const draftReplyFromConversation = useCallback(
+    async (id, payload) => {
+      const res = await conversationsService.draftReply(id, payload);
+      await refreshAll({ silent: true });
+      notify(
+        'Queued for Approval',
+        'Reply draft added to Outreach Approval Queue (never auto-sent).',
+        'success'
+      );
+      return res;
+    },
+    [notify, refreshAll]
+  );
+
+  const rescheduleOooFollowUp = useCallback(
+    async (id, payload = {}) => {
+      const res = await conversationsService.rescheduleFollowUp(id, payload);
+      await refreshAll({ silent: true });
+      notify(
+        'Post-OOO Follow-up Scheduled',
+        'Deferred follow-up queued for human approval.',
+        'success'
+      );
+      return res;
+    },
+    [notify, refreshAll]
+  );
+
+  const orchestrateFollowUps = useCallback(
+    async (payload = {}) => {
+      const res = await followUpsService.orchestrate(payload);
+      await refreshAll({ silent: true });
+      notify(
+        'Orchestrator Complete',
+        `Synced ${res.syncedCount || 0} reply(s), prepared ${res.scheduledCount || 0} draft(s), dispatched ${res.dispatchedCount || 0} approved follow-up(s).`,
+        'success'
+      );
+      return res;
+    },
+    [notify, refreshAll]
+  );
+
+  const processDueApprovedFollowUps = useCallback(async () => {
+    const res = await followUpsService.processDue();
+    await refreshAll({ silent: true });
+    const retriedCount = res.retried?.length || 0;
+    const failedCount = res.failed?.length || 0;
+    notify(
+      'Due Follow-ups Processed',
+      `Dispatched ${res.sent?.length || 0} approved follow-up(s)${
+        retriedCount || failedCount ? `, ${retriedCount} retry scheduled, ${failedCount} failed` : ''
+      }.`,
+      failedCount > 0 ? 'warning' : 'success'
+    );
+    return res;
+  }, [notify, refreshAll]);
+
+  // --- Follow-ups CRUD & Scheduler ---
   const createFollowUp = useCallback(
     async (payload) => {
       const created = await followUpsService.create({
         ...payload,
-        status: toApiFollowUpStatus(payload.status || 'Scheduled'),
+        status: toApiFollowUpStatus(payload.status || 'Pending Approval'),
       });
       await refreshAll({ silent: true });
       notify('Follow-up Scheduled', 'Saved to PostgreSQL.', 'success');
       return mapFollowUpFromApi(created);
+    },
+    [notify, refreshAll]
+  );
+
+  const scheduleUnrepliedFollowUps = useCallback(
+    async (payload = {}) => {
+      const res = await followUpsService.scheduleUnreplied(payload);
+      await refreshAll({ silent: true });
+      notify(
+        'Follow-up Scan Complete',
+        `Generated ${res.scheduled?.length || 0} follow-up draft(s) for approval.`,
+        'success'
+      );
+      return res;
+    },
+    [notify, refreshAll]
+  );
+
+  const approveFollowUp = useCallback(
+    async (id, payload = {}) => {
+      const fu = await followUpsService.approve(id, payload);
+      await refreshAll({ silent: true });
+      notify('Follow-up Approved', 'Ready for approved Gmail dispatch.', 'success');
+      return mapFollowUpFromApi(fu);
+    },
+    [notify, refreshAll]
+  );
+
+  const sendFollowUp = useCallback(
+    async (id) => {
+      const res = await followUpsService.send(id);
+      await refreshAll({ silent: true });
+      notify('Follow-up Sent', 'Approved follow-up dispatched via Gmail.', 'success');
+      return res;
     },
     [notify, refreshAll]
   );
@@ -596,6 +918,39 @@ export function AppStateProvider({ children }) {
     },
     [notify, refreshAll]
   );
+
+  // --- Lead Opt-Out & Gmail Connection ---
+  const optOutLead = useCallback(
+    async (leadId, reason) => {
+      const res = await leadsService.optOut(leadId, reason);
+      await refreshAll({ silent: true });
+      notify('Lead Suppressed', 'Opt-out recorded and scheduled follow-ups cancelled.', 'warning');
+      return res;
+    },
+    [notify, refreshAll]
+  );
+
+  const startGmailConnect = useCallback(async () => {
+    const data = await gmailService.getAuthUrl();
+    if (data?.authUrl) {
+      window.location.assign(data.authUrl);
+    }
+    return data;
+  }, []);
+
+  const disconnectGmail = useCallback(async () => {
+    const status = await gmailService.disconnect();
+    setGmailStatus(status);
+    await refreshAll({ silent: true });
+    notify('Gmail Disconnected', 'Encrypted OAuth tokens purged.', 'info');
+    return status;
+  }, [notify, refreshAll]);
+
+  const refreshGmailStatus = useCallback(async () => {
+    const status = await gmailService.getStatus();
+    setGmailStatus(status);
+    return status;
+  }, []);
 
   // --- Settings derived from User + AgentConfig ---
   const settings = useMemo(() => {
@@ -1023,11 +1378,14 @@ export function AppStateProvider({ children }) {
     followUps,
     activityLogs,
     agentState,
+    agentMonitor,
     icpProfile,
     researchReports,
     activeResearchJobs,
     discoveryJobs,
     activeDiscoveryJob,
+    gmailStatus,
+    orchestrationStatus,
     derivedMetrics,
     overviewCharts,
     settings,
@@ -1036,25 +1394,49 @@ export function AppStateProvider({ children }) {
     dismissToast,
     notify,
     setAgentLifecycle,
+    resetAgentErrors,
+    triggerAgentRun,
+    cancelAgentRun,
+    retryAgentTask,
     updateAgentConfig,
     createLead,
     updateLeadStatus,
     updateLeadDetails,
     qualifyLead,
     fetchLeadQualifications,
+    optOutLead,
     deleteLead,
     createCompanyProfile,
     deleteCompanyProfile,
     createCampaign,
     updateCampaign,
     deleteCampaign,
+    attachCampaignLeads,
+    generateCampaignEmails,
+    generateOutreachEmail,
     updateOutreachEmail,
+    approveOutreachEmail,
+    rejectOutreachEmail,
+    sendOutreachEmail,
     toggleConversationRead,
     toggleConversationArchive,
     sendDemoInboxReply,
+    ingestInboxReply,
+    reclassifyConversation,
+    syncGmailReplies,
+    draftReplyFromConversation,
+    rescheduleOooFollowUp,
     createFollowUp,
+    scheduleUnrepliedFollowUps,
+    orchestrateFollowUps,
+    processDueApprovedFollowUps,
+    approveFollowUp,
+    sendFollowUp,
     updateFollowUp,
     deleteFollowUp,
+    startGmailConnect,
+    disconnectGmail,
+    refreshGmailStatus,
     updateSettingsSection,
     updateIcpProfile,
     startCompanyResearchJob,

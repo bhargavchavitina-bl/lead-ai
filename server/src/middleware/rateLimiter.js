@@ -42,3 +42,17 @@ export const researchAiLimiter = rateLimit({
     },
   },
 });
+
+export const gmailLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: env.isProduction ? 60 : 500,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: {
+      code: 'GMAIL_RATE_LIMITED',
+      message: 'Too many Gmail operations. Please wait before trying again.',
+    },
+  },
+});

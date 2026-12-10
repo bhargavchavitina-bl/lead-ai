@@ -14,14 +14,19 @@ const STATUS_TONE = {
 
 export function AgentStatusCard({
   agentState,
+  agentMonitor = null,
+  runningCycle = false,
   onStart,
   onPause,
   onResume,
   onStop,
-  onSimulateStep,
+  onRunCycle,
 }) {
   const { status, currentTask, leadsProcessed, emailsSent, lastActivity } = agentState;
   const tone = STATUS_TONE[status] || 'neutral';
+  const todayUsage = agentMonitor?.usageSummary?.today;
+  const todayLimits = agentMonitor?.usageSummary?.limits;
+  const pendingApproval = agentMonitor?.pendingApprovalTasksCount ?? 0;
 
   return (
     <Card>
@@ -32,7 +37,9 @@ export function AgentStatusCard({
           </span>
           <div>
             <CardTitle>Autonomous Agent Status</CardTitle>
-            <p className="text-[11px] text-slate-400">Simulated Phase 2 control preview</p>
+            <p className="text-[11px] text-slate-400">
+              Bounded Orchestrator · {agentState.autonomyLevel || 'APPROVAL_REQUIRED'}
+            </p>
           </div>
         </div>
         <Badge tone={tone}>
@@ -50,16 +57,26 @@ export function AgentStatusCard({
 
         <div className="grid grid-cols-3 gap-3">
           <div className="rounded-lg border border-slate-800/70 bg-[#0b1120] p-3">
-            <p className="text-[11px] text-slate-400">Processed</p>
-            <p className="mt-0.5 text-base font-semibold text-slate-100">{leadsProcessed}</p>
+            <p className="text-[11px] text-slate-400">
+              {todayUsage ? 'AI Calls Today' : 'Processed'}
+            </p>
+            <p className="mt-0.5 text-base font-semibold text-slate-100">
+              {todayUsage
+                ? `${todayUsage.aiCallsUsed}/${todayLimits?.dailyAiCallLimit || 40}`
+                : leadsProcessed}
+            </p>
           </div>
           <div className="rounded-lg border border-slate-800/70 bg-[#0b1120] p-3">
-            <p className="text-[11px] text-slate-400">Emails Sent</p>
-            <p className="mt-0.5 text-base font-semibold text-slate-100">{emailsSent}</p>
+            <p className="text-[11px] text-slate-400">
+              {todayUsage ? 'Awaiting Review' : 'Emails Sent'}
+            </p>
+            <p className="mt-0.5 text-base font-semibold text-slate-100">
+              {todayUsage ? pendingApproval : emailsSent}
+            </p>
           </div>
           <div className="rounded-lg border border-slate-800/70 bg-[#0b1120] p-3">
             <p className="text-[11px] text-slate-400">Last Activity</p>
-            <p className="mt-1 truncate text-xs font-medium text-slate-200">{lastActivity}</p>
+            <p className="mt-1 truncate text-xs font-medium text-slate-200">{lastActivity || '—'}</p>
           </div>
         </div>
 
@@ -92,10 +109,15 @@ export function AgentStatusCard({
               Stop
             </Button>
 
-            {onSimulateStep && (
-              <Button variant="cyan" size="xs" onClick={onSimulateStep}>
+            {onRunCycle && (
+              <Button
+                variant="cyan"
+                size="xs"
+                disabled={runningCycle || status === 'Stopped'}
+                onClick={onRunCycle}
+              >
                 <StepForward className="h-3.5 w-3.5" />
-                Simulate Step
+                {runningCycle ? 'Running...' : 'Run Cycle'}
               </Button>
             )}
           </div>
