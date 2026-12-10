@@ -577,8 +577,11 @@ export async function sendOutreachById(userId, id, deps = {}) {
 
     return updated;
   } catch (err) {
-    await prisma.outreachEmail.update({
-      where: { id: existing.id },
+    await prisma.outreachEmail.updateMany({
+      where: {
+        id: existing.id,
+        status: { notIn: ['SENT', 'BOUNCED'] },
+      },
       data: {
         status: 'FAILED',
         deliveryStatus: 'FAILED',
