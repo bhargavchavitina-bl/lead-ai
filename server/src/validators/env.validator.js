@@ -30,10 +30,27 @@ export function validateEnv(rawEnv) {
   }
 
   const rawFrontendUrl = rawEnv.FRONTEND_URL || 'http://localhost:5173';
-  const frontendUrls = rawFrontendUrl
+  const configuredFrontendUrls = rawFrontendUrl
     .split(',')
-    .map((origin) => origin.trim())
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
     .filter(Boolean);
+
+  const vercelHostOrigins = [
+    rawEnv.VERCEL_URL,
+    rawEnv.VERCEL_PROJECT_PRODUCTION_URL,
+    rawEnv.VERCEL_BRANCH_URL,
+  ]
+    .map((host) => (host || '').trim().replace(/^https?:\/\//i, '').replace(/\/+$/, ''))
+    .filter(Boolean)
+    .map((host) => `https://${host}`);
+
+  const frontendUrls = Array.from(
+    new Set([
+      ...configuredFrontendUrls,
+      'https://lead-ai-flax.vercel.app',
+      ...vercelHostOrigins,
+    ])
+  );
 
   if (frontendUrls.length === 0) {
     throw new Error('FRONTEND_URL must define at least one allowed origin.');
@@ -99,6 +116,15 @@ export function validateEnv(rawEnv) {
     1000
   );
 
+  const cookieSecure =
+    rawEnv.COOKIE_SECURE !== undefined ? rawEnv.COOKIE_SECURE === 'true' : isProduction;
+  const rawSameSite = (rawEnv.COOKIE_SAME_SITE || '').trim().toLowerCase();
+  const cookieSameSite = ['lax', 'strict', 'none'].includes(rawSameSite)
+    ? rawSameSite
+    : cookieSecure
+      ? 'none'
+      : 'lax';
+
   return Object.freeze({
     port,
     nodeEnv,
@@ -109,10 +135,8 @@ export function validateEnv(rawEnv) {
     directUrl,
     jwtSecret,
     jwtExpiresIn,
-    cookieSecure:
-      rawEnv.COOKIE_SECURE !== undefined
-        ? rawEnv.COOKIE_SECURE === 'true'
-        : isProduction,
+    cookieSecure,
+    cookieSameSite,
     geminiApiKey,
     geminiModel,
     geminiTimeoutMs,

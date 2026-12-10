@@ -6,7 +6,7 @@ export function getAuthCookieOptions() {
   return {
     httpOnly: true,
     secure: env.cookieSecure,
-    sameSite: 'lax',
+    sameSite: env.cookieSameSite,
     maxAge: 7 * 24 * 60 * 60 * 1000,
     path: '/',
   };
@@ -20,7 +20,7 @@ export function clearAuthCookie(res) {
   res.clearCookie(AUTH_COOKIE_NAME, {
     httpOnly: true,
     secure: env.cookieSecure,
-    sameSite: 'lax',
+    sameSite: env.cookieSameSite,
     path: '/',
   });
 }
