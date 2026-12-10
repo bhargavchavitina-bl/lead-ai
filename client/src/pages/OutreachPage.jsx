@@ -1,10 +1,28 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, Loader2, Search, Sparkles } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import {
+  AlertCircle,
+  AlertTriangle,
+  CalendarClock,
+  CheckCircle2,
+  Inbox,
+  Link2,
+  Loader2,
+  Megaphone,
+  RefreshCw,
+  Search,
+  Send,
+  Sparkles,
+  Unlink,
+} from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { CampaignsPage } from './CampaignsPage.jsx';
+import { FollowUpsPage } from './FollowUpsPage.jsx';
+import { InboxPage } from './InboxPage.jsx';
 import { ApprovalControls } from '../components/outreach/ApprovalControls.jsx';
 import { EmailEditor } from '../components/outreach/EmailEditor.jsx';
 import { EmailPreview } from '../components/outreach/EmailPreview.jsx';
 import { EmailTable } from '../components/outreach/EmailTable.jsx';
+import { Badge } from '../components/ui/Badge.jsx';
 import { Button } from '../components/ui/Button.jsx';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card.jsx';
 import { Textarea } from '../components/ui/Input.jsx';
@@ -25,9 +43,11 @@ const TABS = [
   { key: 'Failed', label: 'Failed' },
 ];
 
-export function OutreachPage() {
+export function OutreachPage({ initialTab = null }) {
   const {
     outreachEmails,
+    inboxConversations,
+    followUps,
     leads,
     campaigns,
     gmailStatus,
@@ -36,8 +56,59 @@ export function OutreachPage() {
     approveOutreachEmail,
     rejectOutreachEmail,
     sendOutreachEmail,
+    syncGmailReplies,
+    startGmailConnect,
+    verifyGmailConnection,
+    disconnectGmail,
+    refreshGmailStatus,
     notify,
   } = useAppState();
+
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlTab = searchParams.get('tab');
+  const [hubTab, setHubTab] = useState(
+    initialTab || (['queue', 'inbox', 'followups', 'campaigns'].includes(urlTab) ? urlTab : 'queue')
+  );
+  const [syncingThreads, setSyncingThreads] = useState(false);
+  const [gmailBusy, setGmailBusy] = useState(false);
+  const [callbackError, setCallbackError] = useState('');
+
+  useEffect(() => {
+    if (initialTab) {
+      setHubTab(initialTab);
+    } else if (urlTab && ['queue', 'inbox', 'followups', 'campaigns'].includes(urlTab)) {
+      setHubTab(urlTab);
+    }
+    const gmailParam = searchParams.get('gmail');
+    const reasonParam = searchParams.get('reason');
+    if (gmailParam === 'connected') {
+      setCallbackError('');
+      refreshGmailStatus(true);
+      notify('Gmail Connected', 'Google OAuth 2.0 tokens encrypted and stored.', 'success');
+      setSearchParams(urlTab && urlTab !== 'queue' ? { tab: urlTab } : {});
+    } else if (gmailParam === 'error') {
+      const msg = reasonParam || 'OAuth authorization could not be completed.';
+      setCallbackError(msg);
+      refreshGmailStatus();
+      notify('Gmail Connection Failed', msg, 'warning');
+      setSearchParams(urlTab && urlTab !== 'queue' ? { tab: urlTab } : {});
+    }
+  }, [initialTab, urlTab, searchParams, refreshGmailStatus, notify, setSearchParams]);
+
+  const selectHubTab = (key) => {
+    setHubTab(key);
+    if (key === 'queue') {
+      setSearchParams({});
+    } else {
+      setSearchParams({ tab: key });
+    }
+  };
+
+  const unreadInboxCount = inboxConversations.filter((c) => c.unread && !c.archived).length;
+  const pendingApprovalCount = outreachEmails.filter((e) => e.status === 'Pending Approval').length;
+  const dueFollowUpsCount = followUps.filter((f) =>
+    ['Due Today', 'Pending Approval', 'Approved'].includes(f.status)
+  ).length;
 
   const [activeTab, setActiveTab] = useState('All');
   const [search, setSearch] = useState('');
@@ -187,57 +258,240 @@ export function OutreachPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Outreach & Approval Queue"
-        description="Generate personalized AI sales emails from verified company research, inspect facts vs. assumptions, approve messages, and dispatch via Gmail."
+        title="Outreach Command Hub"
+        description="Manage Gmail connectivity, generate personalized AI emails from verified research, approve & send messages, synchronize replies with Gemini classification, and orchestrate follow-ups."
         demoLabel={
           gmailStatus.connected
             ? `Gmail: ${gmailStatus.email}`
             : `Gmail: ${gmailMeta.label}`
         }
         actions={
-          <Button
-            variant="primary"
-            disabled={eligibleLeads.length === 0}
-            onClick={() => {
-              setGenForm((p) => ({ ...p, leadId: eligibleLeads[0]?.id || '' }));
-              setGenError('');
-              setGenOpen(true);
-            }}
-          >
-            <Sparkles className="h-4 w-4" />
-            Generate AI Email
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {gmailStatus.connected && (
+              <Button
+                variant="secondary"
+                disabled={syncingThreads}
+                onClick={async () => {
+                  setSyncingThreads(true);
+                  try {
+                    await syncGmailReplies();
+                  } catch (err) {
+                    notify('Gmail Sync Unavailable', err.message, 'warning');
+                  } finally {
+                    setSyncingThreads(false);
+                  }
+                }}
+              >
+                {syncingThreads ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-cyan-400" />
+                ) : (
+                  <RefreshCw className="h-4 w-4 text-cyan-400" />
+                )}
+                {syncingThreads ? 'Syncing Replies...' : 'Sync Gmail Replies'}
+              </Button>
+            )}
+            <Button
+              variant="primary"
+              disabled={eligibleLeads.length === 0}
+              onClick={() => {
+                setGenForm((p) => ({ ...p, leadId: eligibleLeads[0]?.id || '' }));
+                setGenError('');
+                setGenOpen(true);
+              }}
+            >
+              <Sparkles className="h-4 w-4" />
+              Generate AI Email
+            </Button>
+          </div>
         }
       />
 
       {gmailStatus.connected ? (
-        <div className="flex items-center justify-between gap-2.5 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-200">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-200">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
             <span>
               Gmail Connected as <strong>{gmailStatus.email}</strong>. Only explicitly approved emails can be dispatched.
             </span>
           </div>
-          <Link to="/settings?section=email" className="font-medium text-emerald-300 underline">
-            Gmail Settings
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="xs"
+              disabled={gmailBusy}
+              onClick={async () => {
+                setGmailBusy(true);
+                try {
+                  await verifyGmailConnection();
+                } catch (err) {
+                  notify('Verification Failed', err.message, 'warning');
+                } finally {
+                  setGmailBusy(false);
+                }
+              }}
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Verify Session
+            </Button>
+            <Button
+              variant="danger"
+              size="xs"
+              disabled={gmailBusy}
+              onClick={async () => {
+                setGmailBusy(true);
+                try {
+                  await disconnectGmail();
+                } finally {
+                  setGmailBusy(false);
+                }
+              }}
+            >
+              <Unlink className="h-3.5 w-3.5" />
+              Disconnect
+            </Button>
+            <Link to="/settings?section=email" className="font-medium text-emerald-300 underline">
+              Gmail Settings
+            </Link>
+          </div>
         </div>
       ) : (
-        <div className="flex items-center justify-between gap-2.5 rounded-lg border border-amber-500/25 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
-          <div className="flex items-center gap-2">
-            <AlertCircle className="h-4 w-4 shrink-0 text-amber-400" />
-            <span>
-              Gmail Status: <strong>{gmailMeta.label}</strong>. {gmailMeta.summary}{' '}
-              {gmailStatus.lastError ? `(${gmailStatus.lastError})` : ''}
-            </span>
+        <div className="space-y-2.5 rounded-lg border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-start gap-2">
+              {!gmailStatus.configured ? (
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+              ) : (
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+              )}
+              <div>
+                <p>
+                  Gmail Status: <strong>{gmailMeta.label}</strong>. {gmailMeta.summary}
+                </p>
+                {(callbackError || gmailStatus.lastError) && (
+                  <p className="mt-0.5 text-[11px] text-rose-300">
+                    Details: {callbackError || gmailStatus.lastError}
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {gmailStatus.status === 'EXPIRED' && gmailStatus.configured && (
+                <Button
+                  variant="outline"
+                  size="xs"
+                  disabled={gmailBusy}
+                  onClick={async () => {
+                    setGmailBusy(true);
+                    try {
+                      await verifyGmailConnection();
+                    } catch (err) {
+                      notify('Token Refresh Failed', err.message, 'warning');
+                    } finally {
+                      setGmailBusy(false);
+                    }
+                  }}
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Refresh Token
+                </Button>
+              )}
+              <Button
+                variant="primary"
+                size="xs"
+                disabled={gmailBusy || !gmailStatus.configured}
+                onClick={async () => {
+                  setGmailBusy(true);
+                  setCallbackError('');
+                  try {
+                    await startGmailConnect('/outreach');
+                  } catch (err) {
+                    notify('Gmail OAuth Unavailable', err.message, 'warning');
+                    setGmailBusy(false);
+                  }
+                }}
+              >
+                <Link2 className="h-3.5 w-3.5" />
+                {gmailStatus.status === 'RECONNECTION_REQUIRED' || gmailStatus.status === 'EXPIRED'
+                  ? 'Reconnect Gmail'
+                  : gmailStatus.status === 'CONNECTING'
+                    ? 'Restart Connection'
+                    : 'Connect Gmail'}
+              </Button>
+              <Link to="/settings?section=email" className="shrink-0 font-medium text-amber-300 underline">
+                Gmail Settings
+              </Link>
+            </div>
           </div>
-          <Link to="/settings?section=email" className="shrink-0 font-medium text-amber-300 underline">
-            {gmailStatus.status === 'RECONNECTION_REQUIRED' || gmailStatus.status === 'EXPIRED'
-              ? 'Reconnect Gmail'
-              : 'Connect Gmail'}
-          </Link>
+          {!gmailStatus.configured && (
+            <div className="flex flex-wrap items-center gap-2 border-t border-amber-500/20 pt-2 text-[11px]">
+              <span className="text-amber-200/80">Server OAuth Env:</span>
+              <Badge tone={gmailStatus.clientIdConfigured ? 'success' : 'danger'}>
+                CLIENT_ID {gmailStatus.clientIdConfigured ? 'OK' : 'Missing'}
+              </Badge>
+              <Badge tone={gmailStatus.clientSecretConfigured ? 'success' : 'danger'}>
+                CLIENT_SECRET {gmailStatus.clientSecretConfigured ? 'OK' : 'Missing'}
+              </Badge>
+              <Badge tone={gmailStatus.redirectUriConfigured ? 'success' : gmailStatus.redirectUri ? 'warning' : 'danger'}>
+                REDIRECT_URI {gmailStatus.redirectUriConfigured ? 'OK' : gmailStatus.redirectUri ? 'Fallback' : 'Missing'}
+              </Badge>
+              <Badge tone={gmailStatus.tokenEncryptionConfigured ? 'success' : 'danger'}>
+                TOKEN_KEY {gmailStatus.tokenEncryptionConfigured ? 'OK' : 'Missing'}
+              </Badge>
+            </div>
+          )}
         </div>
       )}
+
+      {/* Unified Outreach Module Tabs */}
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-800/90 bg-[#0f1629] p-2">
+        {[
+          {
+            key: 'queue',
+            label: `Email Queue & Approvals (${pendingApprovalCount} pending)`,
+            icon: Send,
+          },
+          {
+            key: 'inbox',
+            label: `Inbox & Replies (${unreadInboxCount} unread)`,
+            icon: Inbox,
+          },
+          {
+            key: 'followups',
+            label: `Follow-ups (${dueFollowUpsCount} active)`,
+            icon: CalendarClock,
+          },
+          {
+            key: 'campaigns',
+            label: `Campaigns (${campaigns.length})`,
+            icon: Megaphone,
+          },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          const active = hubTab === tab.key;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => selectHubTab(tab.key)}
+              className={`inline-flex items-center gap-2 rounded-md px-3.5 py-2 text-xs font-medium transition-colors ${
+                active
+                  ? 'border border-cyan-500/35 bg-blue-600/20 text-cyan-300'
+                  : 'border border-transparent text-slate-400 hover:bg-slate-800/60 hover:text-slate-100'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {hubTab === 'inbox' && <InboxPage embedded />}
+      {hubTab === 'followups' && <FollowUpsPage embedded />}
+      {hubTab === 'campaigns' && <CampaignsPage embedded />}
+
+      {hubTab === 'queue' && (
+        <>
 
       {/* Tabs & Search */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-800/90 bg-[#0f1629] p-3.5">
@@ -325,6 +579,8 @@ export function OutreachPage() {
           </Card>
         </div>
       </div>
+        </>
+      )}
 
       {/* Generate AI Email Modal */}
       <Modal

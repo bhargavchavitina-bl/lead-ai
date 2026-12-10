@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Award, CheckCircle2, Save, Sliders, Target } from 'lucide-react';
+import { Award, Building2, CheckCircle2, Save, Sliders, Target } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Badge } from '../components/ui/Badge.jsx';
 import { Button } from '../components/ui/Button.jsx';
@@ -39,8 +39,10 @@ const splitLines = (val) =>
     .map((s) => s.trim())
     .filter(Boolean);
 
-export function IcpConfigPage() {
-  const { icpProfile, updateIcpProfile } = useAppState();
+export function IcpConfigPage({ embedded = false }) {
+  const { icpProfile, updateIcpProfile, settings, updateSettingsSection } = useAppState();
+  const [bpForm, setBpForm] = useState(settings.businessProfile || {});
+  const [bpSaving, setBpSaving] = useState(false);
 
   const [form, setForm] = useState({
     name: 'Default B2B Automation ICP',
@@ -76,6 +78,10 @@ export function IcpConfigPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [savedBanner, setSavedBanner] = useState(false);
+
+  useEffect(() => {
+    setBpForm(settings.businessProfile || {});
+  }, [settings.businessProfile]);
 
   useEffect(() => {
     if (!icpProfile) return;
@@ -158,18 +164,124 @@ export function IcpConfigPage() {
     }
   };
 
+  const handleSaveBusinessProfile = async (e) => {
+    e.preventDefault();
+    setBpSaving(true);
+    try {
+      await updateSettingsSection('businessProfile', bpForm);
+    } finally {
+      setBpSaving(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Ideal Customer Profile (ICP)"
-        description="Define target industries, company sizes, locations, business requirements, customer pain points, services offered, and configurable lead scoring weights in Supabase PostgreSQL."
-        demoLabel={icpProfile?.name || 'Active ICP'}
-        actions={
-          <Link to="/leads">
-            <Button variant="secondary">Go to Leads Pipeline</Button>
-          </Link>
-        }
-      />
+      {!embedded && (
+        <PageHeader
+          title="Business Profile & ICP"
+          description="Define your business profile, target industries, company sizes, locations, business requirements, customer pain points, services offered, and configurable lead scoring weights in Supabase PostgreSQL."
+          demoLabel={icpProfile?.name || 'Active ICP'}
+          actions={
+            <Link to="/leads">
+              <Button variant="secondary">Go to Leads Pipeline</Button>
+            </Link>
+          }
+        />
+      )}
+
+      <Card>
+        <CardHeader>
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <Building2 className="h-4 w-4 text-cyan-400" />
+              Business Profile &amp; Growth Objectives
+            </CardTitle>
+            <CardDescription>
+              Company identity, challenges, competitors, and outreach objectives persisted in Supabase PostgreSQL.
+            </CardDescription>
+          </div>
+          <Badge tone="info">Saved in Profile</Badge>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleSaveBusinessProfile} className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <Input
+                label="Business Name"
+                placeholder="e.g., Horizon AI Systems"
+                value={bpForm.businessName || ''}
+                onChange={(e) => setBpForm((p) => ({ ...p, businessName: e.target.value }))}
+              />
+              <Input
+                label="Website URL"
+                placeholder="https://yourbusiness.com"
+                value={bpForm.websiteUrl || ''}
+                onChange={(e) => setBpForm((p) => ({ ...p, websiteUrl: e.target.value }))}
+              />
+              <Input
+                label="Primary Industry"
+                placeholder="e.g., B2B SaaS & Automation"
+                value={bpForm.industry || ''}
+                onChange={(e) => setBpForm((p) => ({ ...p, industry: e.target.value }))}
+              />
+            </div>
+            <Textarea
+              label="Business Description"
+              rows={2}
+              placeholder="Summarize what your business sells and the core value proposition..."
+              value={bpForm.businessDescription || ''}
+              onChange={(e) => setBpForm((p) => ({ ...p, businessDescription: e.target.value }))}
+            />
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Input
+                label="Target Audience"
+                placeholder="e.g., COO / VP Operations at mid-market logistics firms"
+                value={bpForm.targetAudience || ''}
+                onChange={(e) => setBpForm((p) => ({ ...p, targetAudience: e.target.value }))}
+              />
+              <Input
+                label="Target Geographical Market"
+                placeholder="e.g., United States, Canada, UK"
+                value={bpForm.targetMarket || ''}
+                onChange={(e) => setBpForm((p) => ({ ...p, targetMarket: e.target.value }))}
+              />
+              <Input
+                label="Main Competitors (Optional)"
+                placeholder="e.g., Competitor A, Competitor B"
+                value={bpForm.competitors || ''}
+                onChange={(e) => setBpForm((p) => ({ ...p, competitors: e.target.value }))}
+              />
+              <Input
+                label="Current Customer Acquisition Methods"
+                placeholder="e.g., Referrals, LinkedIn outbound, Content"
+                value={bpForm.acquisitionMethods || ''}
+                onChange={(e) => setBpForm((p) => ({ ...p, acquisitionMethods: e.target.value }))}
+              />
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Textarea
+                label="Current Business Challenges"
+                rows={2}
+                placeholder="Key growth bottlenecks or lead generation issues..."
+                value={bpForm.currentChallenges || ''}
+                onChange={(e) => setBpForm((p) => ({ ...p, currentChallenges: e.target.value }))}
+              />
+              <Textarea
+                label="Monthly / Quarterly Growth Objectives"
+                rows={2}
+                placeholder="e.g., Book 20 qualified discovery calls/month"
+                value={bpForm.growthObjectives || ''}
+                onChange={(e) => setBpForm((p) => ({ ...p, growthObjectives: e.target.value }))}
+              />
+            </div>
+            <div className="flex justify-end">
+              <Button type="submit" variant="secondary" disabled={bpSaving}>
+                <Save className="h-3.5 w-3.5" />
+                {bpSaving ? 'Saving Profile...' : 'Save Business Profile'}
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">

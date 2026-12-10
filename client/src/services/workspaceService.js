@@ -244,8 +244,9 @@ export const gmailService = {
     const res = await apiRequest(`/api/gmail/status${verify ? '?verify=true' : ''}`);
     return res.data;
   },
-  async getAuthUrl() {
-    const res = await apiRequest('/api/gmail/auth-url');
+  async getAuthUrl(returnTo) {
+    const query = returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : '';
+    const res = await apiRequest(`/api/gmail/auth-url${query}`);
     return res.data;
   },
   async verify() {

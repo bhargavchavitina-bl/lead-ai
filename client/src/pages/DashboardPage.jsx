@@ -69,10 +69,10 @@ export function DashboardPage() {
         actions={
           <>
             <Link to="/agent">
-              <Button variant="secondary">Configure Agent</Button>
+              <Button variant="secondary">AI Agent</Button>
             </Link>
-            <Link to="/campaigns">
-              <Button variant="primary">Manage Campaigns</Button>
+            <Link to="/outreach?tab=campaigns">
+              <Button variant="primary">Manage Outreach</Button>
             </Link>
           </>
         }
@@ -278,7 +278,7 @@ export function DashboardPage() {
               <CalendarClock className="h-4 w-4 text-cyan-400" />
               <CardTitle>Upcoming Follow-ups</CardTitle>
             </div>
-            <Link to="/follow-ups" className="text-xs font-medium text-cyan-400 hover:text-cyan-300">
+            <Link to="/outreach?tab=followups" className="text-xs font-medium text-cyan-400 hover:text-cyan-300">
               Schedule &rarr;
             </Link>
           </CardHeader>

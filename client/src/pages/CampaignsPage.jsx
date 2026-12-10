@@ -9,7 +9,7 @@ import { PageHeader } from '../components/ui/PageHeader.jsx';
 import { useAppState } from '../context/AppStateContext.jsx';
 import { CAMPAIGN_STATUSES } from '../utils/constants.js';
 
-export function CampaignsPage() {
+export function CampaignsPage({ embedded = false }) {
   const {
     campaigns,
     leads,
@@ -78,23 +78,25 @@ export function CampaignsPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader
-        title="Campaigns"
-        description="Manage target audiences, assign qualified leads, generate personalized AI sequences, and monitor outreach conversion metrics."
-        demoLabel={`${campaigns.length} Campaigns`}
-        actions={
-          <Button
-            variant="primary"
-            onClick={() => {
-              setEditingCampaign(null);
-              setFormOpen(true);
-            }}
-          >
-            <Plus className="h-4 w-4" />
-            Create Campaign
-          </Button>
-        }
-      />
+      {!embedded && (
+        <PageHeader
+          title="Campaigns"
+          description="Manage target audiences, assign qualified leads, generate personalized AI sequences, and monitor outreach conversion metrics."
+          demoLabel={`${campaigns.length} Campaigns`}
+          actions={
+            <Button
+              variant="primary"
+              onClick={() => {
+                setEditingCampaign(null);
+                setFormOpen(true);
+              }}
+            >
+              <Plus className="h-4 w-4" />
+              Create Campaign
+            </Button>
+          }
+        />
+      )}
 
       {/* Filter & View toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-800/90 bg-[#0f1629] p-3.5">
@@ -116,6 +118,19 @@ export function CampaignsPage() {
         </div>
 
         <div className="flex items-center gap-2">
+          {embedded && (
+            <Button
+              variant="primary"
+              size="xs"
+              onClick={() => {
+                setEditingCampaign(null);
+                setFormOpen(true);
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Create Campaign
+            </Button>
+          )}
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
             <input

@@ -16,21 +16,21 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { StatusIndicator } from '../ui/StatusIndicator.jsx';
 
 const ROUTE_META = {
-  '/': { title: 'Overview', group: 'Command' },
-  '/agent': { title: 'Agent Control Center', group: 'Command' },
-  '/discovery': { title: 'Lead Discovery', group: 'Pipeline' },
-  '/icp': { title: 'ICP Configuration', group: 'Pipeline' },
-  '/leads': { title: 'Leads', group: 'Pipeline' },
-  '/research': { title: 'Company Research', group: 'Pipeline' },
-  '/campaigns': { title: 'Campaigns', group: 'Pipeline' },
-  '/outreach': { title: 'Outreach', group: 'Engagement' },
-  '/inbox': { title: 'Inbox', group: 'Engagement' },
-  '/follow-ups': { title: 'Follow-ups', group: 'Engagement' },
-  '/analytics': { title: 'Analytics', group: 'System' },
-  '/activity': { title: 'Activity Logs', group: 'System' },
-  '/settings': { title: 'Settings', group: 'System' },
-  '/system': { title: 'Backend System Health', group: 'System' },
-  '/foundation': { title: 'Backend System Health', group: 'System' },
+  '/': { title: 'Overview', group: 'Workspace' },
+  '/agent': { title: 'AI Agent', group: 'Workspace' },
+  '/discovery': { title: 'AI Agent · Lead Discovery', group: 'Workspace' },
+  '/research': { title: 'AI Agent · Company Research', group: 'Workspace' },
+  '/leads': { title: 'Leads', group: 'Workspace' },
+  '/outreach': { title: 'Outreach', group: 'Workspace' },
+  '/campaigns': { title: 'Outreach · Campaigns', group: 'Workspace' },
+  '/inbox': { title: 'Outreach · Inbox & Replies', group: 'Workspace' },
+  '/follow-ups': { title: 'Outreach · Follow-ups', group: 'Workspace' },
+  '/analytics': { title: 'Analytics', group: 'Workspace' },
+  '/settings': { title: 'Settings', group: 'Workspace' },
+  '/icp': { title: 'Settings · Business Profile & ICP', group: 'Workspace' },
+  '/activity': { title: 'Settings · Activity Logs', group: 'Workspace' },
+  '/system': { title: 'Settings · System Health', group: 'Workspace' },
+  '/foundation': { title: 'Settings · System Health', group: 'Workspace' },
 };
 
 export function Header({ onOpenMobileMenu, healthStatus }) {
@@ -77,7 +77,7 @@ export function Header({ onOpenMobileMenu, healthStatus }) {
         id: c.id,
         label: c.name,
         sub: `Campaign · ${c.status}`,
-        to: '/campaigns',
+        to: '/outreach?tab=campaigns',
       }));
     return [...matchedLeads, ...matchedCampaigns];
   }, [query, leads, campaigns]);
@@ -152,7 +152,7 @@ export function Header({ onOpenMobileMenu, healthStatus }) {
           </div>
 
           <Link
-            to="/system"
+            to="/settings?section=system"
             title="View live Backend Health Check"
             className="hidden items-center gap-2 rounded-lg border border-slate-800 bg-[#0f1629] px-2.5 py-1.5 transition-colors hover:border-slate-700 sm:inline-flex"
           >

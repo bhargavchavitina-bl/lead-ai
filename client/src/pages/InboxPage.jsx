@@ -22,7 +22,7 @@ import { Select } from '../components/ui/Select.jsx';
 import { useAppState } from '../context/AppStateContext.jsx';
 import { getGmailStatusMeta } from '../utils/gmailStatus.js';
 
-export function InboxPage() {
+export function InboxPage({ embedded = false }) {
   const {
     inboxConversations,
     leads,
@@ -121,35 +121,74 @@ export function InboxPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader
-        title="AI Reply Intelligence Inbox"
-        description="Sync inbound Gmail threads automatically or on-demand, run Gemini intent classification, cancel pending follow-ups on responses, and review AI-suggested next actions."
-        demoLabel={
-          gmailStatus.connected
-            ? `Gmail ${gmailMeta.label} (${gmailStatus.email})`
-            : `Gmail: ${gmailMeta.label}`
-        }
-        actions={
+      {!embedded ? (
+        <PageHeader
+          title="AI Reply Intelligence Inbox"
+          description="Sync inbound Gmail threads automatically or on-demand, run Gemini intent classification, cancel pending follow-ups on responses, and review AI-suggested next actions."
+          demoLabel={
+            gmailStatus.connected
+              ? `Gmail ${gmailMeta.label} (${gmailStatus.email})`
+              : `Gmail: ${gmailMeta.label}`
+          }
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="secondary"
+                disabled={syncing || !gmailStatus.connected}
+                onClick={handleSync}
+                title={
+                  gmailStatus.connected
+                    ? 'Fetch and classify new replies from Gmail'
+                    : 'Connect Gmail in Settings to enable live Gmail thread sync'
+                }
+              >
+                {syncing ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-cyan-400" />
+                ) : (
+                  <RefreshCw className="h-4 w-4 text-cyan-400" />
+                )}
+                {syncing ? 'Syncing Gmail...' : 'Sync Gmail Replies'}
+              </Button>
+              <Button
+                variant="primary"
+                disabled={leads.length === 0}
+                onClick={() => {
+                  setIngestForm((p) => ({ ...p, leadId: leads[0]?.id || '' }));
+                  setIngestError('');
+                  setIngestOpen(true);
+                }}
+              >
+                <MessageSquarePlus className="h-4 w-4" />
+                Log &amp; Classify Reply
+              </Button>
+            </div>
+          }
+        />
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800/90 bg-[#0f1629] px-4 py-3">
+          <div>
+            <p className="text-sm font-semibold text-slate-100">Incoming Replies &amp; Gemini Classification</p>
+            <p className="text-xs text-slate-400">
+              Synchronize Gmail threads, inspect 6-class Gemini intent classification, and review reply drafts.
+            </p>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="secondary"
+              size="xs"
               disabled={syncing || !gmailStatus.connected}
               onClick={handleSync}
-              title={
-                gmailStatus.connected
-                  ? 'Fetch and classify new replies from Gmail'
-                  : 'Connect Gmail in Settings to enable live Gmail thread sync'
-              }
             >
               {syncing ? (
-                <Loader2 className="h-4 w-4 animate-spin text-cyan-400" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-cyan-400" />
               ) : (
-                <RefreshCw className="h-4 w-4 text-cyan-400" />
+                <RefreshCw className="h-3.5 w-3.5 text-cyan-400" />
               )}
               {syncing ? 'Syncing Gmail...' : 'Sync Gmail Replies'}
             </Button>
             <Button
               variant="primary"
+              size="xs"
               disabled={leads.length === 0}
               onClick={() => {
                 setIngestForm((p) => ({ ...p, leadId: leads[0]?.id || '' }));
@@ -157,12 +196,12 @@ export function InboxPage() {
                 setIngestOpen(true);
               }}
             >
-              <MessageSquarePlus className="h-4 w-4" />
+              <MessageSquarePlus className="h-3.5 w-3.5" />
               Log &amp; Classify Reply
             </Button>
           </div>
-        }
-      />
+        </div>
+      )}
 
       {!gmailStatus.connected && (
         <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-amber-500/25 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">

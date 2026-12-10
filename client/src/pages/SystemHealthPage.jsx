@@ -4,15 +4,17 @@ import { Card, CardContent } from '../components/ui/Card.jsx';
 import { PageHeader } from '../components/ui/PageHeader.jsx';
 import { useHealthCheck } from '../hooks/useHealthCheck.js';
 
-export function SystemHealthPage() {
+export function SystemHealthPage({ embedded = false }) {
   const { status, data, error, lastCheckedAt, checkHealth } = useHealthCheck();
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Backend System Health"
-        description="Live verification of the Express API server and Vite proxy connectivity established in Phase 1."
-      />
+      {!embedded && (
+        <PageHeader
+          title="Backend System Health"
+          description="Live verification of the Express API server and Vite proxy connectivity established in Phase 1."
+        />
+      )}
 
       <ConnectionStatusCard
         status={status}

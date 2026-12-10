@@ -190,16 +190,16 @@ export function LeadsPage() {
         demoLabel={`${filteredLeads.length} of ${leads.length} leads`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Link to="/discovery">
+            <Link to="/agent?tab=discovery">
               <Button variant="secondary">
                 <Compass className="h-4 w-4 text-cyan-400" />
                 Discover Leads
               </Button>
             </Link>
-            <Link to="/icp">
+            <Link to="/settings?section=business-profile">
               <Button variant="secondary">
                 <Target className="h-4 w-4 text-emerald-400" />
-                ICP Profile
+                Business Profile &amp; ICP
               </Button>
             </Link>
             <Button variant="secondary" onClick={() => setIcpModalOpen(true)}>

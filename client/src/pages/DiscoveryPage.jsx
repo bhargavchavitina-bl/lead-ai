@@ -38,7 +38,7 @@ const CONFIDENCE_TONE = {
   LOW: 'danger',
 };
 
-export function DiscoveryPage() {
+export function DiscoveryPage({ embedded = false }) {
   const {
     icpProfile,
     campaigns,
@@ -119,17 +119,19 @@ export function DiscoveryPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Autonomous Lead Discovery"
-        description="Discover real B2B companies from verified public websites, qualify them against your ICP with Gemini AI, and save vetted prospects without duplicates."
-        demoLabel={`${discoveryJobs.length} Discovery Run(s)`}
-        actions={
-          <Button variant="secondary" onClick={() => setIcpModalOpen(true)}>
-            <Target className="h-3.5 w-3.5 text-cyan-400" />
-            Configure ICP
-          </Button>
-        }
-      />
+      {!embedded && (
+        <PageHeader
+          title="Autonomous Lead Discovery"
+          description="Discover real B2B companies from verified public websites, qualify them against your ICP with Gemini AI, and save vetted prospects without duplicates."
+          demoLabel={`${discoveryJobs.length} Discovery Run(s)`}
+          actions={
+            <Button variant="secondary" onClick={() => setIcpModalOpen(true)}>
+              <Target className="h-3.5 w-3.5 text-cyan-400" />
+              Configure ICP
+            </Button>
+          }
+        />
+      )}
 
       {/* Search Criteria Card */}
       <Card>

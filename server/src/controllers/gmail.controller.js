@@ -45,24 +45,26 @@ export async function postGmailVerify(req, res) {
 }
 
 export async function getGmailAuthUrl(req, res) {
-  const data = await createGmailAuthUrl(req.user.id);
+  const returnTo = req.query.returnTo === '/outreach' ? '/outreach' : '/settings';
+  const data = await createGmailAuthUrl(req.user.id, { returnTo });
   res.status(200).json({ success: true, data });
 }
 
 export async function getGmailCallback(req, res) {
   const targetOrigin = resolveCallbackFrontendOrigin(req);
+  const stateStr = req.query.state ? String(req.query.state) : '';
+  const returnToOutreach = stateStr.startsWith('outreach_');
+  const basePath = returnToOutreach ? '/outreach?' : '/settings?section=email&';
   try {
     await handleGmailOAuthCallback({
       code: req.query.code ? String(req.query.code) : '',
-      state: req.query.state ? String(req.query.state) : '',
+      state: stateStr,
       oauthError: req.query.error ? String(req.query.error) : '',
     });
-    res.redirect(`${targetOrigin}/settings?section=email&gmail=connected`);
+    res.redirect(`${targetOrigin}${basePath}gmail=connected`);
   } catch (err) {
     const code = err?.code || 'GMAIL_OAUTH_FAILED';
-    res.redirect(
-      `${targetOrigin}/settings?section=email&gmail=error&reason=${encodeURIComponent(code)}`
-    );
+    res.redirect(`${targetOrigin}${basePath}gmail=error&reason=${encodeURIComponent(code)}`);
   }
 }
 

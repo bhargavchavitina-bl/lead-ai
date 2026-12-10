@@ -11,7 +11,7 @@ import { Select } from '../components/ui/Select.jsx';
 import { useAppState } from '../context/AppStateContext.jsx';
 import { FOLLOW_UP_STATUSES } from '../utils/constants.js';
 
-export function FollowUpsPage() {
+export function FollowUpsPage({ embedded = false }) {
   const {
     followUps,
     leads,
@@ -126,48 +126,92 @@ export function FollowUpsPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader
-        title="Intelligent Follow-ups"
-        description="Persistent follow-up scheduling for un-replied leads. All generated follow-ups require explicit approval before Gmail sending and auto-cancel on replies or opt-outs."
-        demoLabel="Approval-Gated Engine"
-        actions={
+      {!embedded ? (
+        <PageHeader
+          title="Intelligent Follow-ups"
+          description="Persistent follow-up scheduling for un-replied leads. All generated follow-ups require explicit approval before Gmail sending and auto-cancel on replies or opt-outs."
+          demoLabel="Approval-Gated Engine"
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="secondary"
+                disabled={orchestrating}
+                onClick={handleRunOrchestrator}
+              >
+                {orchestrating ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
+                ) : (
+                  <Play className="h-4 w-4 text-emerald-400" />
+                )}
+                {orchestrating ? 'Orchestrating...' : 'Run Orchestrator'}
+              </Button>
+              {gmailStatus.connected && (
+                <Button
+                  variant="outline"
+                  disabled={dispatchingDue}
+                  onClick={handleDispatchDue}
+                >
+                  {dispatchingDue ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Send className="h-4 w-4 text-cyan-400" />
+                  )}
+                  Dispatch Approved Due
+                </Button>
+              )}
+              <Button variant="secondary" disabled={scanning} onClick={handleScanUnreplied}>
+                {scanning ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-cyan-400" />
+                ) : (
+                  <Sparkles className="h-4 w-4 text-cyan-400" />
+                )}
+                {scanning ? 'Scanning Un-replied...' : 'Generate AI Follow-ups'}
+              </Button>
+              <Button
+                variant="primary"
+                disabled={eligibleLeads.length === 0}
+                onClick={() => {
+                  setCreateForm((p) => ({ ...p, leadId: eligibleLeads[0]?.id || '' }));
+                  setCreateError('');
+                  setCreateOpen(true);
+                }}
+              >
+                <Plus className="h-4 w-4" />
+                Schedule Follow-up
+              </Button>
+            </div>
+          }
+        />
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800/90 bg-[#0f1629] px-4 py-3">
+          <div>
+            <p className="text-sm font-semibold text-slate-100">Follow-up Recommendations &amp; Schedule</p>
+            <p className="text-xs text-slate-400">
+              AI-generated follow-up sequences requiring human approval; auto-cancelled on replies or opt-outs.
+            </p>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="secondary"
-              disabled={orchestrating}
-              onClick={handleRunOrchestrator}
-            >
+            <Button variant="secondary" size="xs" disabled={orchestrating} onClick={handleRunOrchestrator}>
               {orchestrating ? (
-                <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-400" />
               ) : (
-                <Play className="h-4 w-4 text-emerald-400" />
+                <Play className="h-3.5 w-3.5 text-emerald-400" />
               )}
               {orchestrating ? 'Orchestrating...' : 'Run Orchestrator'}
             </Button>
             {gmailStatus.connected && (
-              <Button
-                variant="outline"
-                disabled={dispatchingDue}
-                onClick={handleDispatchDue}
-              >
-                {dispatchingDue ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Send className="h-4 w-4 text-cyan-400" />
-                )}
+              <Button variant="outline" size="xs" disabled={dispatchingDue} onClick={handleDispatchDue}>
+                <Send className="h-3.5 w-3.5 text-cyan-400" />
                 Dispatch Approved Due
               </Button>
             )}
-            <Button variant="secondary" disabled={scanning} onClick={handleScanUnreplied}>
-              {scanning ? (
-                <Loader2 className="h-4 w-4 animate-spin text-cyan-400" />
-              ) : (
-                <Sparkles className="h-4 w-4 text-cyan-400" />
-              )}
-              {scanning ? 'Scanning Un-replied...' : 'Generate AI Follow-ups'}
+            <Button variant="secondary" size="xs" disabled={scanning} onClick={handleScanUnreplied}>
+              <Sparkles className="h-3.5 w-3.5 text-cyan-400" />
+              {scanning ? 'Scanning...' : 'Generate AI Follow-ups'}
             </Button>
             <Button
               variant="primary"
+              size="xs"
               disabled={eligibleLeads.length === 0}
               onClick={() => {
                 setCreateForm((p) => ({ ...p, leadId: eligibleLeads[0]?.id || '' }));
@@ -175,12 +219,12 @@ export function FollowUpsPage() {
                 setCreateOpen(true);
               }}
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-3.5 w-3.5" />
               Schedule Follow-up
             </Button>
           </div>
-        }
-      />
+        </div>
+      )}
 
       {orchestrationStatus && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#0b1120] px-4 py-2.5 text-xs text-slate-300">

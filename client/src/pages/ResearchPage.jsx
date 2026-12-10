@@ -23,7 +23,7 @@ import { Input } from '../components/ui/Input.jsx';
 import { PageHeader } from '../components/ui/PageHeader.jsx';
 import { useAppState } from '../context/AppStateContext.jsx';
 
-export function ResearchPage() {
+export function ResearchPage({ embedded = false }) {
   const {
     companies,
     icpProfile,
@@ -122,17 +122,19 @@ export function ResearchPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Companies & Research"
-        description="Gather live public website/search sources, run Gemini AI research, and evaluate configurable ICP fit and explainable lead scores."
-        demoLabel={`${companies.length} Companies`}
-        actions={
-          <Button variant="secondary" onClick={() => setIcpModalOpen(true)}>
-            <Target className="h-3.5 w-3.5 text-cyan-400" />
-            Configure ICP
-          </Button>
-        }
-      />
+      {!embedded && (
+        <PageHeader
+          title="Companies & Research"
+          description="Gather live public website/search sources, run Gemini AI research, and evaluate configurable ICP fit and explainable lead scores."
+          demoLabel={`${companies.length} Companies`}
+          actions={
+            <Button variant="secondary" onClick={() => setIcpModalOpen(true)}>
+              <Target className="h-3.5 w-3.5 text-cyan-400" />
+              Configure ICP
+            </Button>
+          }
+        />
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-cyan-500/25 bg-cyan-500/10 px-4 py-2.5 text-xs text-cyan-200">
         <div className="flex items-center gap-2">

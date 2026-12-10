@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
   Bell,
   Bot,
+  Building2,
   CheckCircle2,
   Cpu,
   Link2,
@@ -15,6 +17,9 @@ import {
   Unlink,
 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { ActivityPage } from './ActivityPage.jsx';
+import { IcpConfigPage } from './IcpConfigPage.jsx';
+import { SystemHealthPage } from './SystemHealthPage.jsx';
 import { Badge } from '../components/ui/Badge.jsx';
 import { Button } from '../components/ui/Button.jsx';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/Card.jsx';
@@ -27,11 +32,14 @@ import { getGmailStatusMeta } from '../utils/gmailStatus.js';
 
 const SECTIONS = [
   { key: 'general', label: 'General', icon: Sliders },
-  { key: 'agent', label: 'Agent', icon: Cpu },
+  { key: 'business-profile', label: 'Business Profile & ICP', icon: Building2 },
   { key: 'email', label: 'Email (Gmail)', icon: Mail },
+  { key: 'agent', label: 'AI Agent', icon: Cpu },
   { key: 'ai', label: 'AI (Gemini)', icon: Bot },
   { key: 'limits', label: 'Limits & Permissions', icon: ShieldAlert },
   { key: 'notifications', label: 'Notifications', icon: Bell },
+  { key: 'activity', label: 'Activity Logs', icon: Activity },
+  { key: 'system', label: 'System Health', icon: Server },
 ];
 
 function ToggleRow({ label, description, checked, onChange }) {
@@ -51,7 +59,7 @@ function ToggleRow({ label, description, checked, onChange }) {
   );
 }
 
-export function SettingsPage() {
+export function SettingsPage({ initialSection = null }) {
   const {
     settings,
     gmailStatus,
@@ -69,9 +77,16 @@ export function SettingsPage() {
   const backendModel = health.data?.geminiModel || 'gemini-3.5-flash-lite';
   const searchProvider = health.data?.searchProvider || 'none';
   const gmailMeta = getGmailStatusMeta(gmailStatus);
-  const [activeSection, setActiveSection] = useState(
-    searchParams.get('section') || 'general'
-  );
+  const sectionParamRaw = searchParams.get('section');
+  const normalizeSectionParam = (raw) => {
+    if (raw === 'icp' || raw === 'business') return 'business-profile';
+    return raw;
+  };
+  const resolvedInitialSection =
+    initialSection ||
+    normalizeSectionParam(sectionParamRaw) ||
+    'general';
+  const [activeSection, setActiveSection] = useState(resolvedInitialSection);
   const [formState, setFormState] = useState(settings);
   const [gmailBusy, setGmailBusy] = useState(false);
   const [callbackError, setCallbackError] = useState('');
@@ -84,8 +99,10 @@ export function SettingsPage() {
     const sectionParam = searchParams.get('section');
     const gmailParam = searchParams.get('gmail');
     const reasonParam = searchParams.get('reason');
-    if (sectionParam) {
-      setActiveSection(sectionParam);
+    if (initialSection) {
+      setActiveSection(initialSection);
+    } else if (sectionParam) {
+      setActiveSection(normalizeSectionParam(sectionParam));
     }
     if (gmailParam === 'connected') {
       setCallbackError('');
@@ -99,7 +116,7 @@ export function SettingsPage() {
       notify('Gmail Connection Failed', msg, 'warning');
       setSearchParams({ section: 'email' });
     }
-  }, [searchParams, refreshGmailStatus, notify, setSearchParams]);
+  }, [initialSection, searchParams, refreshGmailStatus, notify, setSearchParams]);
 
   const updateField = (section, field, value) => {
     setFormState((prev) => ({
@@ -123,7 +140,7 @@ export function SettingsPage() {
         demoLabel="Persisted to PostgreSQL"
         actions={
           <>
-            <Link to="/system">
+            <Link to="/settings?section=system">
               <Button variant="outline">
                 <Server className="h-3.5 w-3.5 text-cyan-400" />
                 Backend Health Check
@@ -399,9 +416,40 @@ export function SettingsPage() {
                         </Button>
                       </div>
                     </div>
+                    <div className="grid grid-cols-1 gap-2 rounded-md border border-amber-500/20 bg-[#0b1120]/70 p-2.5 text-[11px] sm:grid-cols-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <code className="text-slate-300">GMAIL_CLIENT_ID</code>
+                        <Badge tone={gmailStatus.clientIdConfigured ? 'success' : 'danger'}>
+                          {gmailStatus.clientIdConfigured ? 'Configured' : 'Missing'}
+                        </Badge>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <code className="text-slate-300">GMAIL_CLIENT_SECRET</code>
+                        <Badge tone={gmailStatus.clientSecretConfigured ? 'success' : 'danger'}>
+                          {gmailStatus.clientSecretConfigured ? 'Configured' : 'Missing'}
+                        </Badge>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <code className="text-slate-300">GMAIL_REDIRECT_URI</code>
+                        <Badge tone={gmailStatus.redirectUriConfigured ? 'success' : gmailStatus.redirectUri ? 'warning' : 'danger'}>
+                          {gmailStatus.redirectUriConfigured
+                            ? 'Configured'
+                            : gmailStatus.redirectUri
+                              ? 'Fallback'
+                              : 'Missing'}
+                        </Badge>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <code className="text-slate-300">TOKEN_ENCRYPTION_KEY</code>
+                        <Badge tone={gmailStatus.tokenEncryptionConfigured ? 'success' : 'danger'}>
+                          {gmailStatus.tokenEncryptionConfigured ? 'Configured' : 'Missing'}
+                        </Badge>
+                      </div>
+                    </div>
                     {gmailStatus.redirectUri && (
                       <p className="text-[11px] text-amber-200/75">
-                        Authorized Redirect URI (Google Cloud Console &amp; Backend): <code>{gmailStatus.redirectUri}</code>
+                        Authorized Redirect URI (must match Google Cloud Console &amp; Backend):{' '}
+                        <code>{gmailStatus.redirectUri}</code>
                       </p>
                     )}
                     {(callbackError || gmailStatus.lastError) && (
@@ -563,6 +611,12 @@ export function SettingsPage() {
               </CardContent>
             </Card>
           )}
+
+          {activeSection === 'business-profile' && <IcpConfigPage embedded />}
+
+          {activeSection === 'activity' && <ActivityPage embedded />}
+
+          {activeSection === 'system' && <SystemHealthPage embedded />}
 
           {activeSection === 'notifications' && (
             <Card>

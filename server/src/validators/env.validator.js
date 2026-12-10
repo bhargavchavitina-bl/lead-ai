@@ -157,10 +157,11 @@ export function validateEnv(rawEnv) {
     braveSearchApiKey: (rawEnv.BRAVE_SEARCH_API_KEY || '').trim(),
     gmailClientId: (rawEnv.GMAIL_CLIENT_ID || '').trim(),
     gmailClientSecret: (rawEnv.GMAIL_CLIENT_SECRET || '').trim(),
+    gmailRedirectUriConfigured: Boolean((rawEnv.GMAIL_REDIRECT_URI || '').trim()),
     gmailRedirectUri: (
       rawEnv.GMAIL_REDIRECT_URI ||
-      (isVercel && vercelHostOrigins[0]
-        ? `${vercelHostOrigins[0]}/api/gmail/callback`
+      (isVercel
+        ? `https://${(rawEnv.VERCEL_PROJECT_PRODUCTION_URL || (vercelEnv === 'production' ? 'lead-ai-flax.vercel.app' : rawEnv.VERCEL_URL) || 'lead-ai-flax.vercel.app').trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '')}/api/gmail/callback`
         : `http://localhost:${port}/api/gmail/callback`)
     ).trim(),
     tokenEncryptionKey,

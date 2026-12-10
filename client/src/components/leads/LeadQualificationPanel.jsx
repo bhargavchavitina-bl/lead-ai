@@ -64,7 +64,7 @@ export function LeadQualificationPanel({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Link
-            to="/icp"
+            to="/settings?section=business-profile"
             className="text-[11px] font-medium text-cyan-400 hover:text-cyan-300 hover:underline"
           >
             Edit ICP Rules

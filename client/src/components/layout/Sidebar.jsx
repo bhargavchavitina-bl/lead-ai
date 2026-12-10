@@ -1,17 +1,10 @@
 import {
-  Activity,
   BarChart3,
   Bot,
-  CalendarClock,
   ChevronLeft,
   ChevronRight,
-  Compass,
   Cpu,
-  Crosshair,
-  Globe,
-  Inbox,
   LayoutDashboard,
-  Megaphone,
   Send,
   Settings,
   Users,
@@ -31,45 +24,24 @@ export function Sidebar({
   const unreadInbox = inboxConversations.filter((c) => c.unread && !c.archived).length;
   const pendingApproval = outreachEmails.filter((e) => e.status === 'Pending Approval').length;
   const dueFollowUps = followUps.filter((f) => f.status === 'Due Today').length;
+  const outreachAttentionCount = pendingApproval + unreadInbox + dueFollowUps;
 
-  const sections = [
+  const navItems = [
+    { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
+    { to: '/agent', label: 'AI Agent', icon: Cpu },
+    { to: '/leads', label: 'Leads', icon: Users },
     {
-      label: 'Command',
-      items: [
-        { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
-        { to: '/agent', label: 'Agent', icon: Cpu },
-      ],
+      to: '/outreach',
+      label: 'Outreach',
+      icon: Send,
+      badge: outreachAttentionCount || null,
     },
-    {
-      label: 'Pipeline',
-      items: [
-        { to: '/discovery', label: 'Discovery', icon: Compass },
-        { to: '/icp', label: 'ICP Profile', icon: Crosshair },
-        { to: '/leads', label: 'Leads', icon: Users },
-        { to: '/research', label: 'Research', icon: Globe },
-        { to: '/campaigns', label: 'Campaigns', icon: Megaphone },
-      ],
-    },
-    {
-      label: 'Engagement',
-      items: [
-        { to: '/outreach', label: 'Outreach', icon: Send, badge: pendingApproval || null },
-        { to: '/inbox', label: 'Inbox', icon: Inbox, badge: unreadInbox || null },
-        { to: '/follow-ups', label: 'Follow-ups', icon: CalendarClock, badge: dueFollowUps || null },
-      ],
-    },
-    {
-      label: 'System',
-      items: [
-        { to: '/analytics', label: 'Analytics', icon: BarChart3 },
-        { to: '/activity', label: 'Activity Logs', icon: Activity },
-        { to: '/settings', label: 'Settings', icon: Settings },
-      ],
-    },
+    { to: '/analytics', label: 'Analytics', icon: BarChart3 },
+    { to: '/settings', label: 'Settings', icon: Settings },
   ];
 
   const navContent = (
-    <div className="flex h-full flex-col bg-[#0b1120] border-r border-slate-800/90">
+    <div className="flex h-full flex-col border-r border-slate-800/90 bg-[#0b1120]">
       {/* Brand header */}
       <div className="flex h-16 items-center justify-between border-b border-slate-800/80 px-4">
         <NavLink
@@ -86,7 +58,7 @@ export function Sidebar({
                 Autonomous Lead
               </span>
               <span className="block truncate text-[11px] text-cyan-400/90">
-                Agent Platform
+                AI Growth Agent
               </span>
             </div>
           )}
@@ -111,55 +83,51 @@ export function Sidebar({
         </button>
       </div>
 
-      {/* Navigation sections */}
-      <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4" aria-label="Primary navigation">
-        {sections.map((section, idx) => (
-          <div key={section.label} className={idx > 0 ? 'border-t border-slate-800/70 pt-4' : ''}>
-            {!collapsed && (
-              <p className="mb-2 px-2.5 text-[10px] font-semibold tracking-wider text-slate-500 uppercase">
-                {section.label}
-              </p>
-            )}
-            <ul className="space-y-1">
-              {section.items.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <li key={item.to}>
-                    <NavLink
-                      to={item.to}
-                      end={item.end}
-                      onClick={onCloseMobile}
-                      title={collapsed ? item.label : undefined}
-                      className={({ isActive }) =>
-                        `group flex items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${
-                          isActive
-                            ? 'border border-cyan-500/25 bg-blue-600/15 text-cyan-300'
-                            : 'border border-transparent text-slate-400 hover:bg-slate-800/60 hover:text-slate-100'
-                        }`
-                      }
-                    >
-                      <span className="flex min-w-0 items-center gap-2.5">
-                        <Icon className="h-4 w-4 shrink-0" />
-                        {!collapsed && <span className="truncate">{item.label}</span>}
-                      </span>
-                      {!collapsed && item.badge ? (
-                        <span className="rounded-full bg-cyan-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-cyan-300">
-                          {item.badge}
-                        </span>
-                      ) : null}
-                    </NavLink>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
+      {/* Six primary sections */}
+      <nav className="flex-1 overflow-y-auto px-3 py-5" aria-label="Primary navigation">
+        {!collapsed && (
+          <p className="mb-2.5 px-2.5 text-[10px] font-semibold tracking-wider text-slate-500 uppercase">
+            Workspace
+          </p>
+        )}
+        <ul className="space-y-1.5">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <li key={item.to}>
+                <NavLink
+                  to={item.to}
+                  end={item.end}
+                  onClick={onCloseMobile}
+                  title={collapsed ? item.label : undefined}
+                  className={({ isActive }) =>
+                    `group flex items-center justify-between rounded-lg px-3 py-2.5 text-xs font-medium transition-colors ${
+                      isActive
+                        ? 'border border-cyan-500/25 bg-blue-600/15 text-cyan-300 shadow-xs'
+                        : 'border border-transparent text-slate-400 hover:bg-slate-800/60 hover:text-slate-100'
+                    }`
+                  }
+                >
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <Icon className="h-4 w-4 shrink-0" />
+                    {!collapsed && <span className="truncate">{item.label}</span>}
+                  </span>
+                  {!collapsed && item.badge ? (
+                    <span className="rounded-full bg-cyan-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-cyan-300">
+                      {item.badge}
+                    </span>
+                  ) : null}
+                </NavLink>
+              </li>
+            );
+          })}
+        </ul>
       </nav>
 
       {/* Bottom user profile & quick settings */}
       <div className="border-t border-slate-800/80 p-3">
-        <div className={`flex items-center gap-2.5 rounded-lg bg-[#0f1629] p-2.5 border border-slate-800/80 ${collapsed ? 'justify-center' : ''}`}>
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-600/25 text-xs font-semibold text-blue-300 border border-blue-500/30">
+        <div className={`flex items-center gap-2.5 rounded-lg border border-slate-800/80 bg-[#0f1629] p-2.5 ${collapsed ? 'justify-center' : ''}`}>
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-blue-500/30 bg-blue-600/25 text-xs font-semibold text-blue-300">
             {settings.general.userName
               .split(' ')
               .map((part) => part[0])
@@ -179,9 +147,9 @@ export function Sidebar({
           )}
           {!collapsed && (
             <NavLink
-              to="/settings"
+              to="/settings?section=business-profile"
               onClick={onCloseMobile}
-              aria-label="Open settings"
+              aria-label="Open Business Profile settings"
               className="rounded-md p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
             >
               <Settings className="h-3.5 w-3.5" />

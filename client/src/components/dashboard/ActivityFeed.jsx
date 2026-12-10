@@ -20,7 +20,7 @@ export function ActivityFeed({ logs = [], limit = 6 }) {
           <Activity className="h-4 w-4 text-cyan-400" />
           <CardTitle>Recent Agent Activity</CardTitle>
         </div>
-        <Link to="/activity" className="text-xs font-medium text-cyan-400 hover:text-cyan-300">
+        <Link to="/settings?section=activity" className="text-xs font-medium text-cyan-400 hover:text-cyan-300">
           View all &rarr;
         </Link>
       </CardHeader>

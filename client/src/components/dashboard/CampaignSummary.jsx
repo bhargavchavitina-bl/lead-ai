@@ -40,7 +40,7 @@ export function CampaignSummary({ campaigns = [], leads = [], outreachEmails = [
           <Megaphone className="h-4 w-4 text-blue-400" />
           <CardTitle>Top Campaigns</CardTitle>
         </div>
-        <Link to="/campaigns" className="text-xs font-medium text-cyan-400 hover:text-cyan-300">
+        <Link to="/outreach?tab=campaigns" className="text-xs font-medium text-cyan-400 hover:text-cyan-300">
           Manage &rarr;
         </Link>
       </CardHeader>

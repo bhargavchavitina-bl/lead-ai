@@ -4,8 +4,10 @@ import {
   AlertCircle,
   Ban,
   CheckCircle2,
+  Compass,
   Cpu,
   Gauge,
+  Globe,
   Loader2,
   Pause,
   Play,
@@ -17,7 +19,9 @@ import {
   Square,
   Target,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { DiscoveryPage } from './DiscoveryPage.jsx';
+import { ResearchPage } from './ResearchPage.jsx';
 import { Badge } from '../components/ui/Badge.jsx';
 import { Button } from '../components/ui/Button.jsx';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/Card.jsx';
@@ -84,10 +88,12 @@ function BudgetBar({ label, used, limit }) {
   );
 }
 
-export function AgentPage() {
+export function AgentPage({ initialTab = null }) {
   const {
     agentState,
     agentMonitor,
+    discoveryJobs,
+    companies,
     gmailStatus,
     setAgentLifecycle,
     resetAgentErrors,
@@ -97,6 +103,28 @@ export function AgentPage() {
     updateAgentConfig,
     notify,
   } = useAppState();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlTab = searchParams.get('tab');
+  const [activeTab, setActiveTab] = useState(
+    initialTab || (['orchestrator', 'discovery', 'research'].includes(urlTab) ? urlTab : 'orchestrator')
+  );
+
+  useEffect(() => {
+    if (initialTab) {
+      setActiveTab(initialTab);
+    } else if (urlTab && ['orchestrator', 'discovery', 'research'].includes(urlTab)) {
+      setActiveTab(urlTab);
+    }
+  }, [initialTab, urlTab]);
+
+  const selectAgentTab = (tabKey) => {
+    setActiveTab(tabKey);
+    if (tabKey === 'orchestrator') {
+      setSearchParams({});
+    } else {
+      setSearchParams({ tab: tabKey });
+    }
+  };
 
   const [goalForm, setGoalForm] = useState(agentState.goalConfig);
   const [autonomyForm, setAutonomyForm] = useState(agentState.autonomyConfig);
@@ -170,9 +198,9 @@ export function AgentPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Autonomous Agent Orchestrator"
-        description="Coordinate bounded discovery, research, qualification, campaign assignment, approval-gated outreach, retries, and daily execution limits."
-        demoLabel="Phase 8 Bounded Autonomy"
+        title="AI Agent Workspace"
+        description="Run autonomous discovery & company research pipelines, qualify leads against your ICP, and manage bounded execution limits."
+        demoLabel="AI Agent + Discovery + Research"
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -226,6 +254,47 @@ export function AgentPage() {
           </div>
         }
       />
+
+      {/* Consolidated AI Agent Sub-Navigation Tabs */}
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-800/90 bg-[#0f1629] p-2">
+        {[
+          { key: 'orchestrator', label: 'Autonomous Orchestrator', icon: Cpu },
+          {
+            key: 'discovery',
+            label: `Lead Discovery (${discoveryJobs?.length || 0})`,
+            icon: Compass,
+          },
+          {
+            key: 'research',
+            label: `Company Research (${companies?.length || 0})`,
+            icon: Globe,
+          },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.key;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => selectAgentTab(tab.key)}
+              className={`inline-flex items-center gap-2 rounded-md px-3.5 py-2 text-xs font-medium transition-colors ${
+                active
+                  ? 'border border-cyan-500/35 bg-blue-600/20 text-cyan-300'
+                  : 'border border-transparent text-slate-400 hover:bg-slate-800/60 hover:text-slate-100'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {activeTab === 'discovery' && <DiscoveryPage embedded />}
+      {activeTab === 'research' && <ResearchPage embedded />}
+
+      {activeTab === 'orchestrator' && (
+        <>
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-cyan-500/25 bg-cyan-500/10 px-4 py-2.5 text-xs text-cyan-200">
         <div className="flex items-center gap-2.5">
@@ -802,6 +871,8 @@ export function AgentPage() {
           </CardContent>
         </Card>
       </div>
+        </>
+      )}
     </div>
   );
 }

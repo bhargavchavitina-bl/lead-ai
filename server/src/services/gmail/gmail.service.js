@@ -62,7 +62,11 @@ export function formatGmailStatus(connection) {
   const effectiveStatus = resolveEffectiveGmailStatus(connection);
   return {
     configured: isGmailOAuthConfigured(),
+    clientIdConfigured: Boolean(env.gmailClientId),
+    clientSecretConfigured: Boolean(env.gmailClientSecret),
+    redirectUriConfigured: Boolean(env.gmailRedirectUriConfigured),
     tokenEncryptionConfigured: Boolean(env.tokenEncryptionKey),
+    cronSecretConfigured: Boolean(env.cronSecret),
     redirectUri: env.gmailRedirectUri,
     requiredScopes: GMAIL_SCOPES.split(' '),
     connected:
@@ -105,7 +109,7 @@ export async function getGmailConnectionStatus(userId, options = {}) {
   return formatGmailStatus(connection);
 }
 
-export async function createGmailAuthUrl(userId) {
+export async function createGmailAuthUrl(userId, options = {}) {
   if (!isGmailOAuthConfigured()) {
     throw new AppError(
       'Gmail OAuth credentials are not configured on the server. Set GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REDIRECT_URI, and TOKEN_ENCRYPTION_KEY in server environment variables.',
@@ -114,7 +118,8 @@ export async function createGmailAuthUrl(userId) {
     );
   }
 
-  const state = crypto.randomBytes(24).toString('hex');
+  const statePrefix = options.returnTo === '/outreach' ? 'outreach_' : 'settings_';
+  const state = `${statePrefix}${crypto.randomBytes(24).toString('hex')}`;
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
   const existing = await prisma.gmailConnection.findUnique({
     where: { userId },
@@ -224,7 +229,9 @@ export async function handleGmailOAuthCallback({ code, state, oauthError }, deps
   const tokenData = await tokenRes.json().catch(() => ({}));
   if (!tokenRes.ok || !tokenData.access_token) {
     const tokenErr =
-      tokenData.error_description || tokenData.error || 'OAuth token exchange failed.';
+      tokenData.error && tokenData.error_description
+        ? `${tokenData.error}: ${tokenData.error_description}`
+        : tokenData.error_description || tokenData.error || 'OAuth token exchange failed.';
     await prisma.gmailConnection.update({
       where: { id: connection.id },
       data: {
@@ -235,7 +242,7 @@ export async function handleGmailOAuthCallback({ code, state, oauthError }, deps
       },
     });
     throw new AppError(
-      tokenData.error_description || 'Failed to exchange Gmail authorization code.',
+      tokenErr || 'Failed to exchange Gmail authorization code.',
       502,
       'GMAIL_TOKEN_EXCHANGE_FAILED'
     );
@@ -603,6 +610,7 @@ export async function fetchGmailThreadReplies(userId, threadIds = [], deps = {})
   const collected = [];
   let refreshedOnce = false;
   let successfulThreads = 0;
+  let notFoundThreads = 0;
 
   for (const threadId of uniqueThreads) {
     let res = await fetchFn(
@@ -637,6 +645,7 @@ export async function fetchGmailThreadReplies(userId, threadIds = [], deps = {})
     }
 
     if (res.status === 404) {
+      notFoundThreads += 1;
       continue;
     }
 
@@ -684,7 +693,7 @@ export async function fetchGmailThreadReplies(userId, threadIds = [], deps = {})
     }
   }
 
-  if (successfulThreads === 0 && uniqueThreads.length > 0) {
+  if (successfulThreads === 0 && notFoundThreads === 0 && uniqueThreads.length > 0) {
     await prisma.gmailConnection.update({
       where: { userId },
       data: {

@@ -966,7 +966,7 @@ export function AppStateProvider({ children }) {
     [notify, refreshAll]
   );
 
-  const startGmailConnect = useCallback(async () => {
+  const startGmailConnect = useCallback(async (returnTo) => {
     setGmailStatus((prev) => ({
       ...prev,
       status: prev.connected ? prev.status : 'CONNECTING',
@@ -974,7 +974,7 @@ export function AppStateProvider({ children }) {
       lastError: null,
     }));
     try {
-      const data = await gmailService.getAuthUrl();
+      const data = await gmailService.getAuthUrl(returnTo);
       if (data?.authUrl) {
         window.location.assign(data.authUrl);
       }
@@ -1058,6 +1058,19 @@ export function AppStateProvider({ children }) {
         errorAlert: extra.notifications?.errorAlert ?? true,
         agentCompleted: extra.notifications?.agentCompleted ?? true,
       },
+      businessProfile: {
+        businessName: extra.businessProfile?.businessName || user?.workspaceName || '',
+        websiteUrl: extra.businessProfile?.websiteUrl || '',
+        industry: extra.businessProfile?.industry || '',
+        businessDescription: extra.businessProfile?.businessDescription || '',
+        targetAudience: extra.businessProfile?.targetAudience || '',
+        targetMarket: extra.businessProfile?.targetMarket || '',
+        currentChallenges: extra.businessProfile?.currentChallenges || '',
+        competitors: extra.businessProfile?.competitors || '',
+        acquisitionMethods: extra.businessProfile?.acquisitionMethods || '',
+        growthObjectives: extra.businessProfile?.growthObjectives || '',
+        contactEmail: extra.businessProfile?.contactEmail || user?.email || '',
+      },
     };
   }, [user, agentState.limitsConfig]);
 
@@ -1115,7 +1128,7 @@ export function AppStateProvider({ children }) {
         description: `${unreadConv[0].contactName} at ${unreadConv[0].company}`,
         time: unreadConv[0].updatedAt.slice(11, 16),
         read: readNotifIds.includes('notif-inbox'),
-        link: '/inbox',
+        link: '/outreach?tab=inbox',
       });
     }
     const pendingOutreach = outreachEmails.filter((e) => e.status === 'Pending Approval');
@@ -1126,7 +1139,7 @@ export function AppStateProvider({ children }) {
         description: 'Review and approve queued outreach drafts.',
         time: 'Active',
         read: readNotifIds.includes('notif-outreach'),
-        link: '/outreach',
+        link: '/outreach?tab=queue',
       });
     }
     const dueFu = followUps.filter((f) => f.status === 'Due Today');
@@ -1137,7 +1150,7 @@ export function AppStateProvider({ children }) {
         description: `${dueFu[0].leadName} · ${dueFu[0].company}`,
         time: 'Today',
         read: readNotifIds.includes('notif-followups'),
-        link: '/follow-ups',
+        link: '/outreach?tab=followups',
       });
     }
     return items;

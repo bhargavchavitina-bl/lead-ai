@@ -15,7 +15,7 @@ const STATUS_BADGE = {
   Error: 'danger',
 };
 
-export function ActivityPage() {
+export function ActivityPage({ embedded = false }) {
   const { activityLogs } = useAppState();
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('all');
@@ -39,11 +39,13 @@ export function ActivityPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader
-        title="Activity Logs"
-        description="Audit autonomous agent runs, task retries, discovery, research, qualification, outreach, and reply events."
-        demoLabel={`${filtered.length} Events`}
-      />
+      {!embedded && (
+        <PageHeader
+          title="Activity Logs"
+          description="Audit autonomous agent runs, task retries, discovery, research, qualification, outreach, and reply events."
+          demoLabel={`${filtered.length} Events`}
+        />
+      )}
 
       {/* Filter toolbar */}
       <div className="grid grid-cols-1 gap-3 rounded-lg border border-slate-800/90 bg-[#0f1629] p-4 sm:grid-cols-3">
