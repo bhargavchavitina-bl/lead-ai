@@ -7,6 +7,7 @@ import {
   RefreshCw,
   Sparkles,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { ConversationList } from '../components/inbox/ConversationList.jsx';
 import { ConversationView } from '../components/inbox/ConversationView.jsx';
 import { LeadScoreBadge } from '../components/leads/LeadScoreBadge.jsx';
@@ -19,6 +20,7 @@ import { Modal } from '../components/ui/Modal.jsx';
 import { PageHeader } from '../components/ui/PageHeader.jsx';
 import { Select } from '../components/ui/Select.jsx';
 import { useAppState } from '../context/AppStateContext.jsx';
+import { getGmailStatusMeta } from '../utils/gmailStatus.js';
 
 export function InboxPage() {
   const {
@@ -52,6 +54,8 @@ export function InboxPage() {
     subject: 'Re: Exploring workflow automation',
     body: '',
   });
+
+  const gmailMeta = getGmailStatusMeta(gmailStatus);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -119,8 +123,12 @@ export function InboxPage() {
     <div className="space-y-5">
       <PageHeader
         title="AI Reply Intelligence Inbox"
-        description="Sync inbound Gmail threads, run Gemini 6-class intent classification, auto-cancel follow-ups on responses, and review AI-suggested next actions."
-        demoLabel={gmailStatus.connected ? 'Gmail Live Sync' : 'Gemini Classifier Ready'}
+        description="Sync inbound Gmail threads automatically or on-demand, run Gemini intent classification, cancel pending follow-ups on responses, and review AI-suggested next actions."
+        demoLabel={
+          gmailStatus.connected
+            ? `Gmail ${gmailMeta.label} (${gmailStatus.email})`
+            : `Gmail: ${gmailMeta.label}`
+        }
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -157,11 +165,18 @@ export function InboxPage() {
       />
 
       {!gmailStatus.connected && (
-        <div className="flex items-center gap-2.5 rounded-lg border border-amber-500/25 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
-          <AlertCircle className="h-4 w-4 shrink-0 text-amber-400" />
-          <span>
-            Gmail OAuth not connected: Live thread polling requires Gmail OAuth in Settings. You can still test and run live Gemini classification on inbound replies via &ldquo;Log &amp; Classify Reply&rdquo;.
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-amber-500/25 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
+          <div className="flex items-center gap-2.5">
+            <AlertCircle className="h-4 w-4 shrink-0 text-amber-400" />
+            <span>
+              Gmail OAuth {gmailMeta.label}: {gmailMeta.summary}{' '}
+              {gmailStatus.lastError ? `(${gmailStatus.lastError}) ` : ''}
+              You can still test live Gemini classification on inbound replies via &ldquo;Log &amp; Classify Reply&rdquo;.
+            </span>
+          </div>
+          <Link to="/settings?section=email" className="font-medium text-amber-300 underline">
+            Gmail Settings
+          </Link>
         </div>
       )}
 

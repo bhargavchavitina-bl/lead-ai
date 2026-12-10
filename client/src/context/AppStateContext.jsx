@@ -123,13 +123,20 @@ export function AppStateProvider({ children }) {
   const [activeDiscoveryJob, setActiveDiscoveryJob] = useState(null);
   const [gmailStatus, setGmailStatus] = useState({
     configured: false,
+    tokenEncryptionConfigured: false,
     connected: false,
     status: 'DISCONNECTED',
+    statusLabel: 'Not Connected',
     email: null,
     redirectUri: '',
+    requiredScopes: [
+      'https://www.googleapis.com/auth/gmail.send',
+      'https://www.googleapis.com/auth/gmail.readonly',
+    ],
     lastSyncedAt: null,
     lastError: null,
   });
+  const gmailSyncInFlightRef = useRef(false);
   const [orchestrationStatus, setOrchestrationStatus] = useState(null);
   const [agentMonitor, setAgentMonitor] = useState(null);
   const pollTimersRef = useRef(new Set());
@@ -770,16 +777,45 @@ export function AppStateProvider({ children }) {
     [notify, refreshAll]
   );
 
-  const syncGmailReplies = useCallback(async () => {
-    const res = await conversationsService.syncGmail();
-    await refreshAll({ silent: true });
-    notify(
-      'Gmail Sync Complete',
-      `Synced ${res.syncedCount || 0} new message(s), ${res.bounceCount || 0} bounce(s).`,
-      'success'
-    );
-    return res;
-  }, [notify, refreshAll]);
+  const syncGmailReplies = useCallback(
+    async ({ silent = false } = {}) => {
+      if (gmailSyncInFlightRef.current) return null;
+      gmailSyncInFlightRef.current = true;
+      try {
+        const res = await conversationsService.syncGmail();
+        await refreshAll({ silent: true });
+        if (!silent || (res.syncedCount || 0) > 0 || (res.bounceCount || 0) > 0) {
+          notify(
+            'Gmail Sync Complete',
+            `Synced ${res.syncedCount || 0} new message(s), ${res.bounceCount || 0} bounce(s).`,
+            'success'
+          );
+        }
+        return res;
+      } catch (err) {
+        const latestStatus = await gmailService.getStatus().catch(() => null);
+        if (latestStatus) setGmailStatus(latestStatus);
+        throw err;
+      } finally {
+        gmailSyncInFlightRef.current = false;
+      }
+    },
+    [notify, refreshAll]
+  );
+
+  // Automatic bounded Gmail thread polling while authenticated and Gmail is connected
+  useEffect(() => {
+    if (!isAuthenticated || !gmailStatus.connected) return undefined;
+
+    const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
+      syncGmailReplies({ silent: true }).catch(() => {});
+    }, 60000);
+
+    return () => clearInterval(timer);
+  }, [isAuthenticated, gmailStatus.connected, syncGmailReplies]);
 
   const draftReplyFromConversation = useCallback(
     async (id, payload) => {
@@ -931,12 +967,37 @@ export function AppStateProvider({ children }) {
   );
 
   const startGmailConnect = useCallback(async () => {
-    const data = await gmailService.getAuthUrl();
-    if (data?.authUrl) {
-      window.location.assign(data.authUrl);
+    setGmailStatus((prev) => ({
+      ...prev,
+      status: prev.connected ? prev.status : 'CONNECTING',
+      statusLabel: prev.connected ? prev.statusLabel : 'Connecting',
+      lastError: null,
+    }));
+    try {
+      const data = await gmailService.getAuthUrl();
+      if (data?.authUrl) {
+        window.location.assign(data.authUrl);
+      }
+      return data;
+    } catch (err) {
+      const status = await gmailService.getStatus().catch(() => null);
+      if (status) setGmailStatus(status);
+      throw err;
     }
-    return data;
   }, []);
+
+  const verifyGmailConnection = useCallback(async () => {
+    const status = await gmailService.verify();
+    setGmailStatus(status);
+    notify(
+      status.connected ? 'Gmail Connection Verified' : `Gmail Status: ${status.statusLabel || status.status}`,
+      status.connected
+        ? `Authenticated as ${status.email}.`
+        : status.lastError || 'Please reconnect Gmail in Settings.',
+      status.connected ? 'success' : 'warning'
+    );
+    return status;
+  }, [notify]);
 
   const disconnectGmail = useCallback(async () => {
     const status = await gmailService.disconnect();
@@ -946,8 +1007,8 @@ export function AppStateProvider({ children }) {
     return status;
   }, [notify, refreshAll]);
 
-  const refreshGmailStatus = useCallback(async () => {
-    const status = await gmailService.getStatus();
+  const refreshGmailStatus = useCallback(async (verify = false) => {
+    const status = await gmailService.getStatus(verify);
     setGmailStatus(status);
     return status;
   }, []);
@@ -1435,6 +1496,7 @@ export function AppStateProvider({ children }) {
     updateFollowUp,
     deleteFollowUp,
     startGmailConnect,
+    verifyGmailConnection,
     disconnectGmail,
     refreshGmailStatus,
     updateSettingsSection,

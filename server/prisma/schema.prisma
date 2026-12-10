@@ -67,8 +67,10 @@ enum DeliveryStatus {
 
 enum GmailConnectionStatus {
   DISCONNECTED
+  CONNECTING
   CONNECTED
   EXPIRED
+  RECONNECTION_REQUIRED
   ERROR
 }
 

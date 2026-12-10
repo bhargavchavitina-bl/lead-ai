@@ -12,6 +12,7 @@ import { Modal } from '../components/ui/Modal.jsx';
 import { PageHeader } from '../components/ui/PageHeader.jsx';
 import { Select } from '../components/ui/Select.jsx';
 import { useAppState } from '../context/AppStateContext.jsx';
+import { getGmailStatusMeta } from '../utils/gmailStatus.js';
 
 const TABS = [
   { key: 'All', label: 'All' },
@@ -54,6 +55,8 @@ export function OutreachPage() {
     emailType: 'INITIAL',
     customInstructions: '',
   });
+
+  const gmailMeta = getGmailStatusMeta(gmailStatus);
 
   const eligibleLeads = useMemo(
     () => leads.filter((l) => !l.optedOut && l.status !== 'Suppressed' && l.contactEmail !== 'No email'),
@@ -186,7 +189,11 @@ export function OutreachPage() {
       <PageHeader
         title="Outreach & Approval Queue"
         description="Generate personalized AI sales emails from verified company research, inspect facts vs. assumptions, approve messages, and dispatch via Gmail."
-        demoLabel={gmailStatus.connected ? `Gmail: ${gmailStatus.email}` : 'Approval Gate Active'}
+        demoLabel={
+          gmailStatus.connected
+            ? `Gmail: ${gmailStatus.email}`
+            : `Gmail: ${gmailMeta.label}`
+        }
         actions={
           <Button
             variant="primary"
@@ -220,11 +227,14 @@ export function OutreachPage() {
           <div className="flex items-center gap-2">
             <AlertCircle className="h-4 w-4 shrink-0 text-amber-400" />
             <span>
-              Gmail is not connected yet. You can generate, edit, and approve outreach drafts now; connect Gmail OAuth 2.0 in Settings when ready to send live emails.
+              Gmail Status: <strong>{gmailMeta.label}</strong>. {gmailMeta.summary}{' '}
+              {gmailStatus.lastError ? `(${gmailStatus.lastError})` : ''}
             </span>
           </div>
           <Link to="/settings?section=email" className="shrink-0 font-medium text-amber-300 underline">
-            Connect Gmail
+            {gmailStatus.status === 'RECONNECTION_REQUIRED' || gmailStatus.status === 'EXPIRED'
+              ? 'Reconnect Gmail'
+              : 'Connect Gmail'}
           </Link>
         </div>
       )}

@@ -27,6 +27,7 @@ export async function getHealthStatus() {
     geminiConfigured: Boolean(env.geminiApiKey),
     geminiModel: env.geminiModel,
     gmailConfigured: Boolean(env.gmailClientId && env.gmailClientSecret),
+    tokenEncryptionConfigured: Boolean(env.tokenEncryptionKey),
     schedulerEnabled: Boolean(env.enableBackgroundScheduler),
     autonomousAgentEnabled: Boolean(env.enableAutonomousAgent),
     serverless: Boolean(env.isVercel),

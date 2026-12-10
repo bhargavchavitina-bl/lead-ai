@@ -5,6 +5,7 @@ import {
   disconnectGmailAccount,
   getGmailConnectionStatus,
   handleGmailOAuthCallback,
+  verifyGmailConnection,
 } from '../services/gmail/gmail.service.js';
 
 function resolveCallbackFrontendOrigin(req) {
@@ -33,7 +34,13 @@ function resolveCallbackFrontendOrigin(req) {
 }
 
 export async function getGmailStatus(req, res) {
-  const status = await getGmailConnectionStatus(req.user.id);
+  const autoRefresh = req.query.verify === 'true' || req.query.refresh === 'true';
+  const status = await getGmailConnectionStatus(req.user.id, { autoRefresh });
+  res.status(200).json({ success: true, data: status });
+}
+
+export async function postGmailVerify(req, res) {
+  const status = await verifyGmailConnection(req.user.id);
   res.status(200).json({ success: true, data: status });
 }
 

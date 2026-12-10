@@ -4,7 +4,10 @@ import { assertOwnedRecord } from '../utils/ownership.js';
 import { recordActivity } from './activity.service.js';
 import { classifyInboundReplyWithGemini } from './ai/gemini.service.js';
 import { cancelPendingFollowUpsForLead } from './followups.service.js';
-import { fetchGmailThreadReplies } from './gmail/gmail.service.js';
+import {
+  fetchGmailThreadReplies,
+  getGmailConnectionStatus,
+} from './gmail/gmail.service.js';
 import { optOutLeadById } from './leads.service.js';
 
 const CONVERSATION_INCLUDE = {
@@ -326,6 +329,14 @@ export async function ingestAndClassifyReply(userId, payload, deps = {}) {
             lastActivityAt: new Date(),
           },
         });
+      } else if (['NEW', 'QUALIFIED'].includes(lead.leadStatus)) {
+        await prisma.lead.update({
+          where: { id: lead.id },
+          data: {
+            leadStatus: 'CONTACTED',
+            lastActivityAt: new Date(),
+          },
+        });
       }
     } else {
       cancelledFollowUpsCount = await cancelPendingFollowUpsForLead(
@@ -464,6 +475,24 @@ export async function classifyConversationById(userId, id, deps = {}) {
 }
 
 export async function syncGmailReplies(userId, deps = {}) {
+  if (!deps.fetchRepliesFn) {
+    const gmailStatus = await getGmailConnectionStatus(userId, {
+      autoRefresh: true,
+      ...(deps.gmailDeps || {}),
+    });
+    if (!gmailStatus.connected) {
+      throw new AppError(
+        gmailStatus.lastError || `Gmail sync unavailable (${gmailStatus.statusLabel}).`,
+        gmailStatus.status === 'RECONNECTION_REQUIRED' || gmailStatus.status === 'EXPIRED' ? 401 : 400,
+        gmailStatus.status === 'RECONNECTION_REQUIRED'
+          ? 'GMAIL_RECONNECTION_REQUIRED'
+          : gmailStatus.status === 'EXPIRED'
+            ? 'GMAIL_AUTH_EXPIRED'
+            : 'GMAIL_NOT_CONNECTED'
+      );
+    }
+  }
+
   const sentThreads = await prisma.outreachEmail.findMany({
     where: {
       userId,
@@ -477,7 +506,13 @@ export async function syncGmailReplies(userId, deps = {}) {
 
   const threadIds = Array.from(new Set(sentThreads.map((t) => t.gmailThreadId).filter(Boolean)));
   if (threadIds.length === 0) {
-    return { syncedCount: 0, bounceCount: 0, newReplies: [] };
+    await prisma.gmailConnection
+      .update({
+        where: { userId },
+        data: { lastSyncedAt: new Date(), lastError: null },
+      })
+      .catch(() => {});
+    return { syncedCount: 0, bounceCount: 0, newReplies: [], threadsChecked: 0 };
   }
 
   const fetchFn = deps.fetchRepliesFn || fetchGmailThreadReplies;
@@ -515,6 +550,7 @@ export async function syncGmailReplies(userId, deps = {}) {
     syncedCount: newReplies.length,
     bounceCount,
     newReplies,
+    threadsChecked: threadIds.length,
   };
 }
 

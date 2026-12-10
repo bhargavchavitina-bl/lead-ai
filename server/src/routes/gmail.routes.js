@@ -4,6 +4,7 @@ import {
   getGmailCallback,
   getGmailStatus,
   postGmailDisconnect,
+  postGmailVerify,
 } from '../controllers/gmail.controller.js';
 import { requireAuth } from '../middleware/auth.js';
 import { gmailLimiter } from '../middleware/rateLimiter.js';
@@ -16,6 +17,7 @@ router.get('/callback', gmailLimiter, getGmailCallback);
 router.use(requireAuth, gmailLimiter);
 router.get('/status', getGmailStatus);
 router.get('/auth-url', getGmailAuthUrl);
+router.post('/verify', postGmailVerify);
 router.post('/disconnect', postGmailDisconnect);
 
 export default router;

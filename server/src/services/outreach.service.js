@@ -508,12 +508,22 @@ export async function sendOutreachById(userId, id, deps = {}) {
     },
   });
 
-  const gmailStatus = deps.sendFn ? { connected: true } : await getGmailConnectionStatus(userId);
+  const gmailStatus = deps.sendFn
+    ? { connected: true }
+    : await getGmailConnectionStatus(userId, {
+        autoRefresh: true,
+        ...(deps.gmailDeps || {}),
+      });
   if (!gmailStatus.connected && !deps.sendFn) {
     throw new AppError(
-      'Gmail is not connected. Connect your Gmail account in Settings before sending.',
-      400,
-      'GMAIL_NOT_CONNECTED'
+      gmailStatus.lastError ||
+        `Gmail ${gmailStatus.statusLabel || 'is not connected'}. Connect Gmail in Settings before sending.`,
+      gmailStatus.status === 'RECONNECTION_REQUIRED' || gmailStatus.status === 'EXPIRED' ? 401 : 400,
+      gmailStatus.status === 'RECONNECTION_REQUIRED'
+        ? 'GMAIL_RECONNECTION_REQUIRED'
+        : gmailStatus.status === 'EXPIRED'
+          ? 'GMAIL_AUTH_EXPIRED'
+          : 'GMAIL_NOT_CONNECTED'
     );
   }
 

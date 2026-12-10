@@ -240,12 +240,16 @@ export const conversationsService = {
 };
 
 export const gmailService = {
-  async getStatus() {
-    const res = await apiRequest('/api/gmail/status');
+  async getStatus(verify = false) {
+    const res = await apiRequest(`/api/gmail/status${verify ? '?verify=true' : ''}`);
     return res.data;
   },
   async getAuthUrl() {
     const res = await apiRequest('/api/gmail/auth-url');
+    return res.data;
+  },
+  async verify() {
+    const res = await apiRequest('/api/gmail/verify', { method: 'POST', body: {} });
     return res.data;
   },
   async disconnect() {
