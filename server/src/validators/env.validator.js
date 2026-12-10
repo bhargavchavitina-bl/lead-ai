@@ -25,8 +25,11 @@ export function validateEnv(rawEnv) {
   const isVercel = rawEnv.VERCEL === '1' || Boolean(rawEnv.VERCEL_ENV);
   const vercelEnv = (rawEnv.VERCEL_ENV || '').trim().toLowerCase();
   const inferredEnv =
-    rawEnv.NODE_ENV ||
-    (vercelEnv === 'production' || vercelEnv === 'preview' ? 'production' : 'development');
+    rawEnv.NODE_ENV === 'test'
+      ? 'test'
+      : vercelEnv === 'production' || vercelEnv === 'preview'
+        ? 'production'
+        : rawEnv.NODE_ENV || 'development';
   const nodeEnv = inferredEnv.trim();
   if (!ALLOWED_ENVIRONMENTS.has(nodeEnv)) {
     throw new Error(
