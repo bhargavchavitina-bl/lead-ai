@@ -22,7 +22,12 @@ export function validateEnv(rawEnv) {
     throw new Error(`Invalid PORT "${rawPort}". Expected an integer between 1 and 65535.`);
   }
 
-  const nodeEnv = (rawEnv.NODE_ENV || 'development').trim();
+  const isVercel = rawEnv.VERCEL === '1' || Boolean(rawEnv.VERCEL_ENV);
+  const vercelEnv = (rawEnv.VERCEL_ENV || '').trim().toLowerCase();
+  const inferredEnv =
+    rawEnv.NODE_ENV ||
+    (vercelEnv === 'production' || vercelEnv === 'preview' ? 'production' : 'development');
+  const nodeEnv = inferredEnv.trim();
   if (!ALLOWED_ENVIRONMENTS.has(nodeEnv)) {
     throw new Error(
       `Invalid NODE_ENV "${nodeEnv}". Expected one of: ${Array.from(ALLOWED_ENVIRONMENTS).join(', ')}.`
@@ -36,8 +41,8 @@ export function validateEnv(rawEnv) {
     .filter(Boolean);
 
   const vercelHostOrigins = [
-    rawEnv.VERCEL_URL,
     rawEnv.VERCEL_PROJECT_PRODUCTION_URL,
+    rawEnv.VERCEL_URL,
     rawEnv.VERCEL_BRANCH_URL,
   ]
     .map((host) => (host || '').trim().replace(/^https?:\/\//i, '').replace(/\/+$/, ''))
@@ -68,7 +73,7 @@ export function validateEnv(rawEnv) {
   }
 
   const jwtExpiresIn = (rawEnv.JWT_EXPIRES_IN || '7d').trim();
-  const isProduction = nodeEnv === 'production';
+  const isProduction = nodeEnv === 'production' || vercelEnv === 'production';
 
   const geminiApiKey = (rawEnv.GEMINI_API_KEY || '').trim();
   const geminiModel = (rawEnv.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
@@ -128,8 +133,10 @@ export function validateEnv(rawEnv) {
   return Object.freeze({
     port,
     nodeEnv,
+    isVercel,
+    vercelEnv,
     frontendUrls: Object.freeze(frontendUrls),
-    isDevelopment: nodeEnv === 'development',
+    isDevelopment: nodeEnv === 'development' && !isProduction,
     isProduction,
     databaseUrl,
     directUrl,
@@ -148,9 +155,13 @@ export function validateEnv(rawEnv) {
     gmailClientId: (rawEnv.GMAIL_CLIENT_ID || '').trim(),
     gmailClientSecret: (rawEnv.GMAIL_CLIENT_SECRET || '').trim(),
     gmailRedirectUri: (
-      rawEnv.GMAIL_REDIRECT_URI || `http://localhost:${port}/api/gmail/callback`
+      rawEnv.GMAIL_REDIRECT_URI ||
+      (isVercel && vercelHostOrigins[0]
+        ? `${vercelHostOrigins[0]}/api/gmail/callback`
+        : `http://localhost:${port}/api/gmail/callback`)
     ).trim(),
     tokenEncryptionKey,
+    cronSecret: (rawEnv.CRON_SECRET || '').trim(),
     enableBackgroundScheduler,
     schedulerIntervalMs,
     enableAutonomousAgent,

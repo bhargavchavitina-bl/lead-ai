@@ -1,3 +1,5 @@
+import { waitUntil } from '@vercel/functions';
+import { env } from '../../config/env.js';
 import { prisma } from '../../db/prisma.js';
 import { AppError } from '../../utils/AppError.js';
 import { extractNormalizedDomain } from '../../utils/domain.js';
@@ -356,7 +358,10 @@ export async function startDiscoveryJob(userId, payload, deps = {}) {
     return { job: completed, duplicatePrevented: false };
   }
 
-  runner.catch(() => {});
+  const guarded = runner.catch(() => {});
+  if (env.isVercel) {
+    waitUntil(guarded);
+  }
   return {
     job: { ...job, prospects: [] },
     duplicatePrevented: false,

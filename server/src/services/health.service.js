@@ -29,6 +29,8 @@ export async function getHealthStatus() {
     gmailConfigured: Boolean(env.gmailClientId && env.gmailClientSecret),
     schedulerEnabled: Boolean(env.enableBackgroundScheduler),
     autonomousAgentEnabled: Boolean(env.enableAutonomousAgent),
+    serverless: Boolean(env.isVercel),
+    cronConfigured: Boolean(env.cronSecret || env.isVercel),
     searchProvider: env.researchSearchProvider,
     uptimeSeconds: Math.floor(process.uptime()),
     timestamp: new Date().toISOString(),

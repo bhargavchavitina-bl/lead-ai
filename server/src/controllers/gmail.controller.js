@@ -1,10 +1,36 @@
 import { env } from '../config/env.js';
+import { isOriginAllowed } from '../config/cors.js';
 import {
   createGmailAuthUrl,
   disconnectGmailAccount,
   getGmailConnectionStatus,
   handleGmailOAuthCallback,
 } from '../services/gmail/gmail.service.js';
+
+function resolveCallbackFrontendOrigin(req) {
+  const forwardedProto = req.get('x-forwarded-proto')?.split(',')[0]?.trim();
+  const proto = forwardedProto || req.protocol || 'https';
+  const host = (req.get('x-forwarded-host')?.split(',')[0]?.trim() || req.get('host') || '').trim();
+
+  if (host) {
+    if (host.includes('localhost') || host.includes('127.0.0.1')) {
+      return (
+        env.frontendUrls.find((u) => u.includes('localhost') || u.includes('127.0.0.1')) ||
+        'http://localhost:5173'
+      );
+    }
+    const candidate = `${proto}://${host}`.replace(/\/+$/, '');
+    if (isOriginAllowed(candidate)) {
+      return candidate;
+    }
+  }
+
+  return (
+    env.frontendUrls.find((u) => !u.includes('localhost') && !u.includes('127.0.0.1')) ||
+    env.frontendUrls[0] ||
+    'http://localhost:5173'
+  );
+}
 
 export async function getGmailStatus(req, res) {
   const status = await getGmailConnectionStatus(req.user.id);
@@ -17,7 +43,7 @@ export async function getGmailAuthUrl(req, res) {
 }
 
 export async function getGmailCallback(req, res) {
-  const targetOrigin = env.frontendUrls[0] || 'http://localhost:5173';
+  const targetOrigin = resolveCallbackFrontendOrigin(req);
   try {
     await handleGmailOAuthCallback({
       code: req.query.code ? String(req.query.code) : '',

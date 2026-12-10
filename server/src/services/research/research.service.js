@@ -1,3 +1,4 @@
+import { waitUntil } from '@vercel/functions';
 import { env } from '../../config/env.js';
 import { prisma } from '../../db/prisma.js';
 import { AppError } from '../../utils/AppError.js';
@@ -462,6 +463,10 @@ async function createAndRunResearchJob(
   if (deps.waitForCompletion) {
     const finished = await jobPromise;
     return { report: finished || report, duplicatePrevented: false };
+  }
+
+  if (env.isVercel) {
+    waitUntil(jobPromise.catch(() => {}));
   }
 
   return { report, duplicatePrevented: false };

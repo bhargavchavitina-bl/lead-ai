@@ -14,8 +14,11 @@ async function start() {
         url: `http://localhost:${env.port}`,
         healthCheck: `http://localhost:${env.port}/api/health`,
         environment: env.nodeEnv,
+        serverless: env.isVercel,
       });
-      startPhase7Scheduler();
+      if (!env.isVercel) {
+        startPhase7Scheduler();
+      }
     });
   } catch (err) {
     logger.error('Failed to start backend server', { message: err.message });
@@ -38,3 +41,5 @@ process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 
 start();
+
+export default app;
