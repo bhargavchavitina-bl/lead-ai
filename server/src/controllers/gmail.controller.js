@@ -36,17 +36,20 @@ function resolveCallbackFrontendOrigin(req) {
 export async function getGmailStatus(req, res) {
   const autoRefresh = req.query.verify === 'true' || req.query.refresh === 'true';
   const status = await getGmailConnectionStatus(req.user.id, { autoRefresh });
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   res.status(200).json({ success: true, data: status });
 }
 
 export async function postGmailVerify(req, res) {
   const status = await verifyGmailConnection(req.user.id);
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   res.status(200).json({ success: true, data: status });
 }
 
 export async function getGmailAuthUrl(req, res) {
   const returnTo = req.query.returnTo === '/outreach' ? '/outreach' : '/settings';
   const data = await createGmailAuthUrl(req.user.id, { returnTo });
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   res.status(200).json({ success: true, data });
 }
 

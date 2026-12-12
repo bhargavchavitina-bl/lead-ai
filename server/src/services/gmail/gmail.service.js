@@ -60,19 +60,29 @@ function resolveEffectiveGmailStatus(connection) {
 
 export function formatGmailStatus(connection) {
   const effectiveStatus = resolveEffectiveGmailStatus(connection);
+  const gmailConnected =
+    effectiveStatus === 'CONNECTED' &&
+    Boolean(connection?.encryptedAccessToken) &&
+    Boolean(connection?.email);
   return {
     configured: isGmailOAuthConfigured(),
+    oauthCredentialsConfigured: isGmailOAuthConfigured(),
     clientIdConfigured: Boolean(env.gmailClientId),
     clientSecretConfigured: Boolean(env.gmailClientSecret),
     redirectUriConfigured: Boolean(env.gmailRedirectUriConfigured),
     tokenEncryptionConfigured: Boolean(env.tokenEncryptionKey),
+    tokenEncryptionKeyConfigured: Boolean(env.tokenEncryptionKey),
     cronSecretConfigured: Boolean(env.cronSecret),
     redirectUri: env.gmailRedirectUri,
     requiredScopes: GMAIL_SCOPES.split(' '),
-    connected:
-      effectiveStatus === 'CONNECTED' &&
-      Boolean(connection?.encryptedAccessToken) &&
-      Boolean(connection?.email),
+    connected: gmailConnected,
+    gmailConnected,
+    gmailAuthorized: Boolean(
+      connection?.encryptedAccessToken &&
+        connection?.email &&
+        !['DISCONNECTED', 'CONNECTING'].includes(effectiveStatus)
+    ),
+    tokenValid: gmailConnected,
     status: effectiveStatus,
     statusLabel: GMAIL_STATUS_LABELS[effectiveStatus] || 'Not Connected',
     email: connection?.email || null,

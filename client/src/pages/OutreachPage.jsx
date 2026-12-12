@@ -434,8 +434,8 @@ export function OutreachPage({ initialTab = null }) {
               <Badge tone={gmailStatus.redirectUriConfigured ? 'success' : gmailStatus.redirectUri ? 'warning' : 'danger'}>
                 REDIRECT_URI: {gmailStatus.redirectUriConfigured ? 'Configured' : gmailStatus.redirectUri ? 'Fallback' : 'Missing'}
               </Badge>
-              <Badge tone={gmailStatus.tokenEncryptionConfigured ? 'success' : 'danger'}>
-                TOKEN_KEY: {gmailStatus.tokenEncryptionConfigured ? 'Configured' : 'Missing'}
+              <Badge tone={(gmailStatus.tokenEncryptionKeyConfigured ?? gmailStatus.tokenEncryptionConfigured) ? 'success' : 'danger'}>
+                TOKEN_KEY: {(gmailStatus.tokenEncryptionKeyConfigured ?? gmailStatus.tokenEncryptionConfigured) ? 'Configured' : 'Missing'}
               </Badge>
             </div>
           )}

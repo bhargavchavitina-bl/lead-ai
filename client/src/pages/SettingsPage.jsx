@@ -441,8 +441,8 @@ export function SettingsPage({ initialSection = null }) {
                       </div>
                       <div className="flex items-center justify-between gap-2">
                         <code className="text-slate-300">TOKEN_ENCRYPTION_KEY</code>
-                        <Badge tone={gmailStatus.tokenEncryptionConfigured ? 'success' : 'danger'}>
-                          {gmailStatus.tokenEncryptionConfigured ? 'Configured' : 'Missing'}
+                        <Badge tone={(gmailStatus.tokenEncryptionKeyConfigured ?? gmailStatus.tokenEncryptionConfigured) ? 'success' : 'danger'}>
+                          {(gmailStatus.tokenEncryptionKeyConfigured ?? gmailStatus.tokenEncryptionConfigured) ? 'Configured' : 'Missing'}
                         </Badge>
                       </div>
                     </div>
