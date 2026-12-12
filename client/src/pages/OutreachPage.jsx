@@ -422,20 +422,20 @@ export function OutreachPage({ initialTab = null }) {
               </Link>
             </div>
           </div>
-          {!gmailStatus.configured && (
+          {!gmailStatus.connected && (
             <div className="flex flex-wrap items-center gap-2 border-t border-amber-500/20 pt-2 text-[11px]">
               <span className="text-amber-200/80">Server OAuth Env:</span>
               <Badge tone={gmailStatus.clientIdConfigured ? 'success' : 'danger'}>
-                CLIENT_ID {gmailStatus.clientIdConfigured ? 'OK' : 'Missing'}
+                CLIENT_ID: {gmailStatus.clientIdConfigured ? 'Configured' : 'Missing'}
               </Badge>
               <Badge tone={gmailStatus.clientSecretConfigured ? 'success' : 'danger'}>
-                CLIENT_SECRET {gmailStatus.clientSecretConfigured ? 'OK' : 'Missing'}
+                CLIENT_SECRET: {gmailStatus.clientSecretConfigured ? 'Configured' : 'Missing'}
               </Badge>
               <Badge tone={gmailStatus.redirectUriConfigured ? 'success' : gmailStatus.redirectUri ? 'warning' : 'danger'}>
-                REDIRECT_URI {gmailStatus.redirectUriConfigured ? 'OK' : gmailStatus.redirectUri ? 'Fallback' : 'Missing'}
+                REDIRECT_URI: {gmailStatus.redirectUriConfigured ? 'Configured' : gmailStatus.redirectUri ? 'Fallback' : 'Missing'}
               </Badge>
               <Badge tone={gmailStatus.tokenEncryptionConfigured ? 'success' : 'danger'}>
-                TOKEN_KEY {gmailStatus.tokenEncryptionConfigured ? 'OK' : 'Missing'}
+                TOKEN_KEY: {gmailStatus.tokenEncryptionConfigured ? 'Configured' : 'Missing'}
               </Badge>
             </div>
           )}
